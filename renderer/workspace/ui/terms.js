@@ -7,7 +7,7 @@ import * as parked from './parked.js';
 import * as cloud from './cloud.js';
 import * as inputsel from './inputsel.js';
 import * as automove from './automove.js';
-import { setupPrefix, setupLines, bgRefusal, exitBlocked, JOB_ID, cloudSendLine, teleportLine, cloudLoginLine, cloudSession, shortTask, CLOUD_ID, shQuote } from './shellcmd.js';
+import { setupPrefix, setupLines, bgRefusal, exitBlocked, clearLineKeys, JOB_ID, cloudSendLine, teleportLine, cloudLoginLine, cloudSession, shortTask, CLOUD_ID, shQuote } from './shellcmd.js';
 
 // terminal tabs: each hosts a PowerShell pty; "claude" tabs run Claude Code and
 // get their session id tracked (main process) so they can be resumed after updates.
@@ -1688,6 +1688,13 @@ async function launchOnAccount(tab, to, askedAt, prompt) {
   tab.launchedAt = Date.now();
   // same bookkeeping as createTab's known-resume launch: tracking stays pinned
   armResumeWatch(tab);
+  // Empty the shell's input line first: anything already sitting there is glued
+  // in front of our command (seen 2026-11-23: "bclaude --resume …" → "not
+  // recognized", and the agent stayed down for days). The pause lets ConPTY
+  // deliver the lone Esc as a key, not as Alt+<first letter of the command>.
+  vs.ptyWrite(id, clearLineKeys(isMac()));
+  await new Promise(r => setTimeout(r, 250));
+  if (!tabs.has(id) || tab.dead) return false;
   vs.ptyWrite(id, claudeCommand(tab, tab.sessionId, prompt) + '\r');
   vs.claudeStarted(wsId, id, launchOpts(tab, false));
   vs.sessionPinned(wsId, id, tab.sessionId);

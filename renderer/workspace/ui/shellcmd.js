@@ -52,6 +52,13 @@ export function bgRefusal(text) {
   return { job: m[1] && JOB_ID.test(m[1]) ? m[1] : null };
 }
 
+// Keys that empty the shell's current input line before we type a command:
+// PowerShell's PSReadLine reverts the line on Esc; zsh and bash (emacs keys)
+// go to the end of the line (Ctrl+E) and kill back to its start (Ctrl+U).
+export function clearLineKeys(mac) {
+  return mac ? '\x05\x15' : '\x1b';
+}
+
 // The /exit confirm claude shows when the session has scheduled tasks or
 // other background work (seen 2026-10-29, 2.1.31x): "Background work is
 // running / The following will stop when you exit: … 1. Exit and stop tasks

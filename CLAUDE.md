@@ -578,7 +578,14 @@ Key facts encoded in `main/sessions.cjs`:
   - **`/exit` can take longer than 15 s.** A gentle move waits up to 75 s, and
     `tab.exitSentAt` marks our own `/exit`: an empty shell found later with
     nothing typed since is relaunched (`launchOnAccount`), never treated as
-    "the user left claude".
+    "the user left claude". **That shell line may not be empty**: on
+    2026-11-23 a relaunch 30 min after the /exit typed `bclaude --resume …`
+    (a stray "b" of unknown origin; it never counted as typing) and the agent
+    stayed a dead shell for 3 days. `launchOnAccount` now writes
+    `shellcmd.clearLineKeys` first (Esc = PSReadLine RevertLine; Ctrl+E
+    Ctrl+U on zsh/bash), waits 250 ms so ConPTY delivers a lone Esc and not
+    Alt+c, then types. Tested on a real PowerShell pty with a stray "b":
+    without the Esc the command never ran, with it it did.
   - **`/exit` on a session with scheduled tasks or background work opens a
     confirm** ("Background work is running / The following will stop when you
     exit: … 1. Exit and stop tasks 2. Move to background and exit 3. Stay";

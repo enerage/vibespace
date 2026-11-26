@@ -22,6 +22,12 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
   never leaves Claude Code. The chip looks the same (2026-11-06).
 
 ### Fixed
+- **An account move can no longer type a broken resume command.** After moving an
+  agent to another account, VibeSpace types `claude --resume …` into the tab's
+  shell. A stray character already on the shell line got glued in front
+  ("bclaude --resume …" → "not recognized"), and the agent stayed down for
+  days. The line is now emptied first (Esc in PowerShell, Ctrl+E Ctrl+U on a
+  Mac) (2026-11-26).
 - **An expired claude.ai login no longer attracts agents to a dead account.**
   When the login session hit its time limit ("Login reached its time limit ·
   Please run /login", StopFailure `error=authentication_failed`, seen live
