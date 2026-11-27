@@ -44,6 +44,7 @@ const bgagents = require('./bgagents.cjs');
 const presence = require('./presence.cjs');
 const accounts = require('./accounts.cjs');
 const usageprobe = require('./usageprobe.cjs');
+const launchqueue = require('./launchqueue.cjs');
 const netwatch = require('./netwatch.cjs');
 const modelguard = require('./modelguard.cjs');
 const appupdate = require('./appupdate.cjs'); // packaged self-update (GitHub Releases)
@@ -1539,6 +1540,17 @@ function initIpc() {
     if (!smoke) usageprobe.maybe(st); // an account showing "—" gets one usage request
   });
   if (!smoke) usageprobe.start();
+  // launch queue (main/launchqueue.cjs): scripts/queue-agent.cjs asks a window
+  // to open an agent with a first prompt; each of this process's windows takes
+  // the requests for its own repo
+  if (!smoke) {
+    launchqueue.start(() => [...winInfo.entries()].map(([id, info]) => {
+      const win = BrowserWindow.fromId(id);
+      const ws = info && workspaces.get(info.wsId);
+      if (!win || win.isDestroyed() || !ws) return null;
+      return { wsId: ws.id, repoPath: ws.repoPath, send: (item) => win.webContents.send('agents:launch', item) };
+    }).filter(Boolean));
+  }
   claudefeed.onLimits((limits) => {
     for (const [id] of winInfo) {
       const win = BrowserWindow.fromId(id);

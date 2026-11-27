@@ -5,6 +5,12 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
 ## [Unreleased]
 
 ### Added
+- **Launch queue: open agents with a first prompt from outside the window.**
+  `node scripts/queue-agent.cjs --repo <repo> --name <tab name> --prompt <first
+  message> [--in 3m | --at <date>]` asks that repo's window to open a normal,
+  interactive agent tab with that name and first message, without switching
+  to it. Use it from another agent to start a batch of sessions spaced out, or
+  from a Windows scheduled task for a weekly one (2026-11-27).
 - **Ready for strangers.** A new README for people who have never seen VibeSpace,
   a PRIVACY.md that lists everything it changes on your system and every
   address it contacts (checked against the code), no personal or client names

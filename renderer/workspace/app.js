@@ -470,6 +470,11 @@ async function main() {
     quiet: Boolean(shot),
   });
   inbox.init(); // 📥 replies, failures and questions of this workspace's agents (Ctrl+Shift+M)
+  // launch queue (main/launchqueue.cjs, scripts/queue-agent.cjs): a new agent
+  // with a first prompt, opened in the background so it doesn't take the screen
+  vs.onAgentsLaunch((item) => {
+    if (item && item.prompt) terms.newAgentWithTask(item.name || 'agent', item.prompt, { activate: false, exact: Boolean(item.name) });
+  });
   wirePresence();
   if (shot) viewer.open(ws.repoPath + (isMac() ? '/README.md' : '\\README.md'), 'README.md'); // docs mode: show code in the preview
 

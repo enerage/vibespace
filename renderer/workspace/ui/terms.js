@@ -2210,12 +2210,17 @@ function netResume(ids) {
   }).catch((e) => console.warn('net resume failed', e && e.message));
 }
 
-// A new agent that starts on a task (⬇ Update's "Ask an agent"). The task
-// becomes claude's first message on the command line: on Windows it sits
-// inside "…" in PowerShell, so ", $, backticks and line breaks are dropped.
-export function newAgentWithTask(name, task) {
+// A new agent that starts on a task (⬇ Update's "Ask an agent", the launch
+// queue). The task becomes claude's first message on the command line: on
+// Windows it sits inside "…" in PowerShell, so ", $, backticks and line breaks
+// are dropped. activate: false opens it without taking over the screen.
+// exact: keep a given name as it is unless a tab already has it (a queued
+// "PF · 05 brief" must not become "PF · 05 brief-1").
+export function newAgentWithTask(name, task, { activate = true, exact = false } = {}) {
   const clean = String(task || '').replace(/["$`\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return createTab({ name: nextName(name), cwd: repoPath, claude: true, prompt: clean || null });
+  const taken = [...tabs.values()].some(t => t.name === name);
+  const tabName = exact && !taken ? name : nextName(name);
+  return createTab({ name: tabName, cwd: repoPath, claude: true, prompt: clean || null, activate });
 }
 
 // board quick reply: the same path as typing — term.paste (bracketed when the

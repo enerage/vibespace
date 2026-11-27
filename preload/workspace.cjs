@@ -63,6 +63,7 @@ contextBridge.exposeInMainWorld('vs', {
   inboxMarkUnread: (id) => ipcRenderer.invoke('inbox:markUnread', id),
   inboxMarkAllRead: () => ipcRenderer.invoke('inbox:markAllRead'),
   onInboxChanged: (cb) => ipcRenderer.on('inbox:changed', () => cb()),
+  onAgentsLaunch: (cb) => ipcRenderer.on('agents:launch', (_e, item) => cb(item)),
   presenceGet: () => ipcRenderer.invoke('presence:get'),
   presenceSet: (mode) => ipcRenderer.invoke('presence:set', mode),
   onPresence: (cb) => ipcRenderer.on('presence:changed', (e, p) => cb(p)),

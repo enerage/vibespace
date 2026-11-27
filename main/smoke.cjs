@@ -2080,6 +2080,38 @@ async function runSmoke(hooks = {}) {
     const tbNone = await inbox.readBefore(tfile + '.missing.jsonl', 'tq');
     try { fs.rmSync(tfile, { force: true }); } catch {}
     const qe = inbox.reduce(null, { wsId: 'w', termId: 't', event: 'PreToolUse', now: 1, body: { tool_name: 'AskUserQuestion', tool_input: { questions: [] }, tool_use_id: 'tq', transcript_path: tfile } }).state.entries[0];
+    // launch queue (main/launchqueue.cjs): only due requests for this repo,
+    // oldest first; expired ones split off; a claimed file is gone
+    {
+      const lq = require('./launchqueue.cjs');
+      const now = Date.now();
+      const tmpd = require('node:os').tmpdir();
+      const repo = path.join(tmpd, 'vs-lq-repo');
+      const items = [
+        { repo, name: 'later', prompt: 'p', notBefore: now + 60000, addedAt: now },
+        { repo, name: 'second', prompt: 'p', notBefore: now - 1000, addedAt: now - 2000 },
+        { repo: repo.toUpperCase() + '\\', name: 'first', prompt: 'p', notBefore: now - 5000, addedAt: now - 5000 },
+        { repo: path.join(tmpd, 'other'), name: 'other', prompt: 'p', notBefore: 0, addedAt: now },
+        { repo, name: 'old', prompt: 'p', notBefore: now - 2 * lq.MAX_AGE, addedAt: now - 2 * lq.MAX_AGE },
+      ];
+      const r = lq.pick(items, repo, now);
+      const sent = [];
+      const d = lq.dir();
+      U.ensureDir(d);
+      const f = path.join(d, `smoke-${process.pid}.json`);
+      fs.writeFileSync(f, JSON.stringify({ id: 'x', repo, name: 'smoke', prompt: 'hello there', notBefore: 0, addedAt: Date.now() }));
+      lq.tick(() => [{ wsId: 'smoke-lq', repoPath: repo, send: (it) => sent.push(it) }]);
+      const rules = {
+        order: r.due.map(i => i.name).join(',') === 'first,second',
+        expired: r.expired.length === 1 && r.expired[0].name === 'old',
+        noPrompt: lq.parseItem({ repo, name: 'n' }) === null,
+        delivered: sent.length === 1 && sent[0].name === 'smoke' && sent[0].prompt === 'hello there',
+        claimed: !fs.existsSync(f) && !fs.readdirSync(d).some(n => n.startsWith(`smoke-${process.pid}`)),
+      };
+      try { fs.rmSync(f, { force: true }); } catch {}
+      check('launch queue: due requests for this repo only, oldest first, expired split off, claimed file removed', Object.values(rules).every(Boolean), JSON.stringify(rules));
+    }
+
     // usage probe (main/usageprobe.cjs): claude's own /usage text → status-line
     // shape (VibeSpace never uses the token itself); which chip rows show "—"
     {

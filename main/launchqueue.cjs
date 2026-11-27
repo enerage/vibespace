@@ -1,0 +1,105 @@
+'use strict';
+// Launch queue (2026-11-27): other tools and agents ask a workspace window to
+// open new agents, each with a name and a first prompt ("open these 4 session
+// briefs, 3 min apart"). One file per request in <dataRoot>/launch-queue/:
+//   { id, repo, name, prompt, notBefore (ms), addedAt (ms) }
+// written by scripts/queue-agent.cjs (or anything that writes the same shape).
+// Each request is its own file, so writers never race each other, and the
+// window that takes one CLAIMS it with a rename first (atomic on the same
+// volume): two windows can't both open it.
+// Only the process that owns the repo's open window takes its requests; a
+// request waits while that window is closed and expires after a day.
+const fs = require('node:fs');
+const path = require('node:path');
+const U = require('./util.cjs');
+const logger = require('./logger.cjs');
+
+const MAX_AGE = 24 * 3600 * 1000;
+const GAP_MS = 20 * 1000; // at least this far apart per window, even when due together
+const dir = () => path.join(U.dataRoot(), 'launch-queue');
+
+// ---------- pure ----------
+const normRepo = (p) => path.resolve(String(p || '')).replace(/[\\/]+$/, '').toLowerCase();
+
+// a request file's JSON → a clean request, or null
+function parseItem(j) {
+  if (!j || typeof j !== 'object') return null;
+  const repo = typeof j.repo === 'string' ? j.repo.trim() : '';
+  const name = typeof j.name === 'string' ? j.name.trim().slice(0, 80) : '';
+  const prompt = typeof j.prompt === 'string' ? j.prompt.trim().slice(0, 4000) : '';
+  if (!repo || !prompt) return null;
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  return { repo, name: name || 'agent', prompt, notBefore: num(j.notBefore) || 0, addedAt: num(j.addedAt) || 0 };
+}
+
+// which of these requests (with their file names) a window on `repoPath` should
+// open now: due, not expired, oldest due first. Expired ones are returned
+// separately so the caller can delete them.
+function pick(items, repoPath, now = Date.now()) {
+  const want = normRepo(repoPath);
+  const due = [];
+  const expired = [];
+  for (const it of items) {
+    if (normRepo(it.repo) !== want) continue;
+    // a day after it was due (or queued, if later): nobody opened that window
+    if (now - Math.max(it.addedAt || 0, it.notBefore || 0) > MAX_AGE) { expired.push(it); continue; }
+    if (it.notBefore <= now) due.push(it);
+  }
+  due.sort((a, b) => a.notBefore - b.notBefore || a.addedAt - b.addedAt);
+  return { due, expired };
+}
+
+// ---------- files ----------
+function readAll() {
+  let names = [];
+  try { names = fs.readdirSync(dir()); } catch { return []; }
+  const out = [];
+  for (const file of names) {
+    if (!file.endsWith('.json')) continue;
+    let j = null;
+    try { j = JSON.parse(fs.readFileSync(path.join(dir(), file), 'utf8')); } catch { continue; } // half-written: next round
+    const it = parseItem(j);
+    if (it) out.push({ ...it, file });
+  }
+  return out;
+}
+
+// rename first: only one process can win it
+function claim(file) {
+  const src = path.join(dir(), file);
+  const dst = src + '.taken-' + process.pid;
+  try { fs.renameSync(src, dst); } catch { return false; }
+  try { fs.rmSync(dst, { force: true }); } catch {}
+  return true;
+}
+
+// ---------- the loop ----------
+const lastLaunch = new Map(); // wsId -> ms
+let timer = null;
+
+// windows: () => [{ wsId, repoPath, send(item) }]
+function tick(windows) {
+  const items = readAll();
+  if (!items.length) return;
+  const now = Date.now();
+  for (const w of windows()) {
+    const { due, expired } = pick(items, w.repoPath, now);
+    for (const it of expired) {
+      if (claim(it.file)) logger.info(`launch queue: dropped "${it.name}" for ${w.repoPath} (older than a day)`);
+    }
+    if (!due.length || now - (lastLaunch.get(w.wsId) || 0) < GAP_MS) continue;
+    const it = due[0];
+    if (!claim(it.file)) continue; // another window took it
+    lastLaunch.set(w.wsId, now);
+    logger.info(`launch queue: opening "${it.name}" in ws=${w.wsId} (${it.prompt.length} chars)`);
+    try { w.send({ name: it.name, prompt: it.prompt }); } catch (e) { logger.warn('launch queue: ' + e.message); }
+  }
+}
+
+function start(windows, everyMs = 10 * 1000) {
+  if (timer) return;
+  timer = setInterval(() => { try { tick(windows); } catch (e) { logger.warn('launch queue: ' + e.message); } }, everyMs);
+  if (timer.unref) timer.unref();
+}
+
+module.exports = { start, tick, pick, parseItem, normRepo, dir, MAX_AGE, GAP_MS };

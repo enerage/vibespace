@@ -168,7 +168,7 @@ Key facts encoded in `main/sessions.cjs`:
 
 ## Developing VibeSpace
 
-- `npm run smoke` — 177 self-tests on Windows, 188 on macOS (as of 0.7.4; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
+- `npm run smoke` — 178 self-tests on Windows, 189 on macOS (as of 0.7.4; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
   touching main-process code, **from a normal shell**: inside a Claude pty the stripped
   PATH and nested ConPTY break the pty test (`powershell.exe` "File not found" /
   AttachConsole) — prepend System32 to PATH and give it its own console, or just use a
@@ -342,6 +342,19 @@ Key facts encoded in `main/sessions.cjs`:
   - minimd escapes ALL text before adding its own tags, and links show as text
     + URL with no href. Keep it that way: replies are untrusted text going
     into innerHTML.
+- **Launch queue** (2026-11-27, `main/launchqueue.cjs` + `scripts/queue-agent.cjs`):
+  other agents or a scheduled task open new agents with a first prompt, e.g.
+  `node scripts/queue-agent.cjs --repo <repo> --name "PF · 05 brief" --prompt
+  "Read docs/x.md and do it." --in 3m` (`--at <date>`, `--list`). One file per
+  request in `<dataRoot>/launch-queue/` (written tmp + rename); the window of
+  that repo checks every 10 s, CLAIMS a due request by renaming it (atomic, so
+  two windows can't both open it), opens at most one per 20 s, and sends
+  `agents:launch` → `terms.newAgentWithTask(name, prompt, { activate: false,
+  exact: true })`: a normal interactive tab with the exact name that doesn't
+  take the screen. Requests wait while the window is closed and are dropped a
+  day after they were due (log: `launch queue: opening|dropped`). The prompt is
+  claude's first argument, so `"`, `$`, backticks and line breaks are stripped.
+  Skipped in smoke runs.
 - **Agent board** (0.6.19, `renderer/workspace/ui/board.js`, ▦ or Ctrl+Shift+B):
   - It is an overlay inside `#term-hosts`, so xterms are never disposed or refit
     when it opens or closes.
