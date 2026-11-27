@@ -1,4 +1,4 @@
-import { $, el, toast, debounce, confirmBox, modKey, osText, keyLetter } from './common.js';
+import { $, el, toast, debounce, confirmBox, modKey, osText, keyLetter, showMenu, isMac } from './common.js';
 import { monacoTheme, onThemeChange } from './themes.js';
 import { mediaUrl, fmtBytes, fmtDuration } from './mediaurl.js';
 
@@ -102,6 +102,104 @@ function wireControls() {
     updateTabDot(t);
   });
   window.addEventListener('resize', () => editor && editor.layout());
+  // right-click on a preview tab or the empty bar: close / close others / close
+  // to the right / close saved / close all, plus path actions for a tab.
+  // Delegated on the bar, so it survives every renderTabs() rebuild.
+  $('#file-tabbar').addEventListener('contextmenu', (ev) => {
+    ev.preventDefault();
+    const tabEl = ev.target.closest('.ftab');
+    const path = tabEl && !tabEl.classList.contains('pinned') ? tabEl.dataset.path : null;
+    showMenu(ev.clientX, ev.clientY, tabMenuItems(tabs.has(path) ? path : null));
+  });
+}
+
+// ---- tab bar context menu ----
+let menuHooks = { root: '', onHistory: null };
+export function setMenuHooks(h) { menuHooks = { ...menuHooks, ...h }; }
+
+const isDirty = (t) => Boolean(t && t.model && t.model.getValue() !== t.saved);
+
+function relPath(path) {
+  const root = (menuHooks.root || '').replace(/[\\/]+$/, '');
+  if (!root) return path;
+  const same = isMac() ? path.startsWith(root) : path.toLowerCase().startsWith(root.toLowerCase());
+  return same && /[\\/]/.test(path.charAt(root.length)) ? path.slice(root.length + 1) : path;
+}
+
+function copy(text, what) {
+  vs.writeClipboard(text).then(() => toast(`Copied ${what}`, 'ok'), (e) => toast('Copy failed: ' + (e.message || e), 'err'));
+}
+
+export function tabMenuItems(path) {
+  const order = [...tabs.keys()];
+  const n = order.length;
+  const plural = (k) => (k === 1 ? '1 tab' : `${k} tabs`);
+  const saved = order.filter((p) => !isDirty(tabs.get(p)));
+  const items = [];
+  if (path) {
+    const idx = order.indexOf(path);
+    const others = order.filter((p) => p !== path);
+    const right = order.slice(idx + 1);
+    items.push(
+      { label: 'Close', run: () => closeTab(path) },
+      { label: 'Close others', meta: others.length ? plural(others.length) : '', disabled: !others.length, run: () => closeMany(others) },
+      { label: 'Close to the right', meta: right.length ? plural(right.length) : '', disabled: !right.length, run: () => closeMany(right) },
+    );
+  }
+  items.push(
+    { label: 'Close saved', meta: saved.length ? plural(saved.length) : '', disabled: !saved.length, hint: 'Closes every tab without unsaved edits', run: () => closeMany(saved) },
+    { label: 'Close all', meta: n ? plural(n) : '', disabled: !n, run: () => closeMany(order) },
+  );
+  if (path) {
+    const rel = relPath(path);
+    items.push(
+      { sep: true },
+      { label: 'Copy path', run: () => copy(path, 'path') },
+      { label: 'Copy relative path', disabled: rel === path, run: () => copy(rel, 'relative path') },
+      { label: 'Copy file name', run: () => copy(tabs.get(path)?.name || path.split(/[\\/]/).pop(), 'file name') },
+      { sep: true },
+      { label: osText('Reveal in File Explorer'), run: () => vs.reveal(path) },
+    );
+    if (menuHooks.onHistory && rel !== path) items.push({ label: 'Git history', run: () => menuHooks.onHistory(rel.replace(/\\/g, '/'), false) });
+  }
+  return items;
+}
+
+// Close several tabs at once. Clean ones close straight away; unsaved ones get
+// ONE confirm naming them (Keep open leaves only those). One rebuild at the end.
+export async function closeMany(paths) {
+  const list = paths.filter((p) => tabs.has(p));
+  if (!list.length) return;
+  const dirty = list.filter((p) => isDirty(tabs.get(p)));
+  let drop = list.filter((p) => !dirty.includes(p));
+  if (dirty.length) {
+    const names = dirty.map((p) => tabs.get(p).name);
+    const shown = names.slice(0, 5).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '');
+    const msg = dirty.length === 1 ? `${shown} has unsaved changes. Close it without saving?` : `${dirty.length} files have unsaved changes: ${shown}. Close them without saving?`;
+    const ok = await confirmBox(msg, { ok: 'Close without saving', cancel: 'Keep open', danger: true });
+    if (ok) drop = drop.concat(dirty);
+    drop = drop.filter((p) => tabs.has(p)); // something may have closed meanwhile
+  }
+  if (!drop.length) return;
+  const order = [...tabs.keys()];
+  const wasActive = activePath;
+  const gone = new Set(drop);
+  for (const p of drop) {
+    const t = tabs.get(p);
+    tabs.delete(p);
+    viewStates.delete(p);
+    if (t.model) t.model.dispose();
+    if (t.kind === 'media') releaseMedia(t);
+    t.el = null;
+  }
+  if (wasActive && gone.has(wasActive)) {
+    // same rule as closeTab: the nearest survivor after the active slot, else before it
+    const idx = order.indexOf(wasActive);
+    const next = order.slice(idx + 1).find((p) => !gone.has(p)) || order.slice(0, idx).reverse().find((p) => !gone.has(p));
+    if (next) activate(next); else showEmptyState();
+  }
+  renderTabs();
+  onStateChange();
 }
 
 async function save() {
@@ -150,6 +248,7 @@ function renderTabs() {
   for (const [path, t] of tabs) {
     const tab = el('div', 'ftab' + (path === activePath ? ' active' : ''));
     tab.title = path;
+    tab.dataset.path = path; // the tab bar's right-click menu finds its file by this
     tab.appendChild(el('span', 'label', t.name));
     const dot = el('span', 'dot');
     if (!(t.model && t.model.getValue() !== t.saved)) dot.classList.add('hidden');

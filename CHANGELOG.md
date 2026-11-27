@@ -5,6 +5,11 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
 ## [Unreleased]
 
 ### Added
+- **Right-click menu on preview tabs.** Right-click a file tab for Close, Close
+  others, Close to the right, Close saved, Close all, Copy path, Copy relative
+  path, Copy file name, Reveal in File Explorer and Git history; right-click the
+  empty part of the bar for Close saved / Close all. Files with unsaved edits get
+  one confirm naming them, and "Keep open" leaves just those (2026-11-28).
 - **Launch queue: open agents with a first prompt from outside the window.**
   `node scripts/queue-agent.cjs --repo <repo> --name <tab name> --prompt <first
   message> [--in 3m | --at <date>]` asks that repo's window to open a normal,

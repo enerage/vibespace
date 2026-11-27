@@ -421,6 +421,7 @@ async function main() {
   // git diff review pane: pinned "Changes" tab + Diff toolbar button
   diffpane.init(ws.repoPath, { open: (p, n) => viewer.open(p, n), showEditor: () => viewer.showChangesTab() });
   viewer.setPinnedTab('Diff', (on) => (on ? diffpane.show() : diffpane.hide()));
+  viewer.setMenuHooks({ root: ws.repoPath, onHistory: (rel, dir) => openGitPane('history', { rel, dir }) });
   $('#btn-diff').onclick = () => openGitPane('changes');
   for (const b of document.querySelectorAll('#side-tabs button')) b.onclick = () => setSideView(b.dataset.side);
   setSideView(state.sideView === 'git' ? 'git' : 'files', { save: false });
