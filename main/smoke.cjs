@@ -2080,6 +2080,30 @@ async function runSmoke(hooks = {}) {
     const tbNone = await inbox.readBefore(tfile + '.missing.jsonl', 'tq');
     try { fs.rmSync(tfile, { force: true }); } catch {}
     const qe = inbox.reduce(null, { wsId: 'w', termId: 't', event: 'PreToolUse', now: 1, body: { tool_name: 'AskUserQuestion', tool_input: { questions: [] }, tool_use_id: 'tq', transcript_path: tfile } }).state.entries[0];
+    // taskbar badge (main/taskbadge.cjs): each tab's kind like its light; the
+    // window shows the most urgent; green only for a turn finished unseen
+    {
+      const tb = require('./taskbadge.cjs');
+      await tb.ensureIcons();
+      const kinds = {
+        q: tb.tabKind('waiting', { attention: 'question' }),
+        p: tb.tabKind('waiting', { attention: 'permission' }),
+        f: tb.tabKind('done', { failure: { error: 'x' } }),
+        w: tb.tabKind('working', {}),
+        bg: tb.tabKind('done', { background: [{ id: 1 }] }),
+        net: tb.tabKind('done', { net: { since: 1 } }),
+        idle: tb.tabKind('done', {}),
+      };
+      const rules = {
+        kinds: JSON.stringify(kinds) === JSON.stringify({ q: 'question', p: 'perm', f: 'failed', w: 'working', bg: 'bg', net: 'net', idle: null }),
+        urgentWins: tb.aggregate(['working', null, 'question', 'bg'], true) === 'question',
+        workingOverDone: tb.aggregate(['working', null], true) === 'working',
+        doneOnlyUnseen: tb.aggregate([null, null], true) === 'done' && tb.aggregate([null], false) === null,
+        icons: tb.ORDER.every(k => Boolean(tb.iconFor(k))),
+      };
+      check('taskbar badge: tab kinds like the lights, most urgent wins, green only when unseen, icons built', Object.values(rules).every(Boolean), JSON.stringify({ rules, kinds }));
+    }
+
     // launch queue (main/launchqueue.cjs): only due requests for this repo,
     // oldest first; expired ones split off; a claimed file is gone
     {

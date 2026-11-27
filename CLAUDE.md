@@ -168,7 +168,7 @@ Key facts encoded in `main/sessions.cjs`:
 
 ## Developing VibeSpace
 
-- `npm run smoke` — 178 self-tests on Windows, 189 on macOS (as of 0.7.4; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
+- `npm run smoke` — 179 self-tests on Windows, 190 on macOS (as of 0.7.4; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
   touching main-process code, **from a normal shell**: inside a Claude pty the stripped
   PATH and nested ConPTY break the pty test (`powershell.exe` "File not found" /
   AttachConsole) — prepend System32 to PATH and give it its own console, or just use a
@@ -227,6 +227,16 @@ Key facts encoded in `main/sessions.cjs`:
   spawn on the prompt path again.
   `main/status.cjs` watches and pushes `term:status` → tab lights, toasts, taskbar
   badge. Change the word set and all three of those together.
+  **The Windows taskbar badge is the window's most urgent tab** (2026-11-28,
+  `main/taskbadge.cjs` + index.cjs `refreshBadge`): it was "last event wins"
+  with only red/green, so another agent finishing painted over a question,
+  focusing the window wiped it, and working agents showed nothing. Now every
+  status change, feed tick and tab list save recomputes it from all tabs with
+  the tab lights' rules (`tabKind`, mirrors feedui `lightDetail`), priority
+  perm > question > waiting > failed > working > net > bg > done; `done`
+  (green) only for a turn finished while you weren't looking, cleared on window
+  focus. Icons `<dataRoot>/icons/badge-<kind>.png` drawn by sharp. macOS keeps
+  its Dock dot + bounce.
 - **Claude data feed** (0.6.16): `main/claudefeed.cjs` runs a `127.0.0.1:<random port>`
   server; the same settings file adds a statusLine (`curl` POST to `/sl`) and
   `type: 'http'` hooks (`/hook/<Event>`), tab id in the `x-vs-term` header

@@ -21,6 +21,13 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
   button (2026-11-06).
 
 ### Changed
+- **The taskbar icon shows every agent state, like the tab lights.** Amber while
+  an agent works, red with a lock / ? / ✕ for a permission, a question or a
+  failed turn, a dashed ring while waiting for the internet, a blue ring for
+  background work, green for a turn that finished while you weren't looking.
+  It shows the most urgent agent of the window and stays until that changes:
+  before, the last event won, so another agent finishing hid a question, and
+  working agents showed nothing (2026-11-28).
 - **The usage check for a "—" account asks Claude Code itself.** It used to take
   the account's Claude sign-in token and call Anthropic's usage address with
   it; Anthropic's terms allow that token only inside Claude Code. VibeSpace now

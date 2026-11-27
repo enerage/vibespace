@@ -45,6 +45,7 @@ const presence = require('./presence.cjs');
 const accounts = require('./accounts.cjs');
 const usageprobe = require('./usageprobe.cjs');
 const launchqueue = require('./launchqueue.cjs');
+const taskbadge = require('./taskbadge.cjs');
 const netwatch = require('./netwatch.cjs');
 const modelguard = require('./modelguard.cjs');
 const appupdate = require('./appupdate.cjs'); // packaged self-update (GitHub Releases)
@@ -206,23 +207,6 @@ function ensureHookSettings(wsId) {
   return file;
 }
 
-const overlayIcons = {}; // status -> png path (built lazily with sharp)
-async function ensureOverlayIcons() {
-  const dir = path.join(U.dataRoot(), 'icons');
-  const colors = { waiting: '#f85149', done: '#3fb950' };
-  for (const [st, color] of Object.entries(colors)) {
-    const file = path.join(dir, `status-${st}.png`);
-    overlayIcons[st] = file;
-    if (fs.existsSync(file)) continue;
-    try {
-      const sharp = require('sharp');
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="10" fill="${color}" stroke="#0d1117" stroke-width="2"/></svg>`;
-      await sharp(Buffer.from(svg)).png().toFile(file);
-    } catch (e) {
-      logger.warn(`overlay icon build failed: ${e.message}`);
-    }
-  }
-}
 
 const termStatus = new Map(); // termId -> last hook-reported status (working|waiting|done)
 const termAccount = new Map(); // termId -> account id its claude runs on (renderer sets it before launch)
@@ -344,9 +328,27 @@ function notifyAttention(wsId, termId, st) {
     } catch {}
     return;
   }
-  const icon = overlayIcons[st === 'failed' ? 'waiting' : st]; // a failed turn needs you too: red badge
-  if (icon && fs.existsSync(icon)) {
-    for (const w of wins) { if (!w.isDestroyed()) { try { w.setOverlayIcon(icon, st); } catch {} } }
+  // Windows: the overlay shows the window's most urgent agent (refreshBadge);
+  // a finished turn you weren't looking at adds green until the window is focused
+  if (st === 'done') doneUnseen.add(wsId);
+  refreshBadge(wsId);
+}
+
+// ---------- taskbar badge (Windows, main/taskbadge.cjs) ----------
+const doneUnseen = new Set(); // wsIds with a turn finished since the window was last focused
+const badgeShown = new Map(); // wsId -> kind currently on the taskbar ('' = none)
+function refreshBadge(wsId) {
+  if (process.platform !== 'win32') return;
+  const terms = rendererState.get(wsId)?.terminals || [];
+  const kinds = terms.map(t => taskbadge.tabKind(termStatus.get(t.termId), claudefeed.stateOf(t.termId)));
+  const kind = taskbadge.aggregate(kinds, doneUnseen.has(wsId)) || '';
+  if (badgeShown.get(wsId) === kind) return;
+  const icon = taskbadge.iconFor(kind);
+  if (kind && !icon) return; // icons not built yet: the next change retries
+  badgeShown.set(wsId, kind);
+  for (const w of workspaceWindowsFor(wsId)) {
+    if (w.isDestroyed()) continue;
+    try { w.setOverlayIcon(icon || null, kind ? taskbadge.LABEL[kind] : ''); } catch {}
   }
 }
 
@@ -707,7 +709,9 @@ function createWorkspaceWindow(ws, { shot = false } = {}) {
   // focusing the window answers the attention signal — clear the taskbar badge
   win.on('focus', () => {
     if (process.platform === 'darwin') { try { app.dock.setBadge(''); } catch {} return; }
-    try { win.setOverlayIcon(null, ''); } catch {}
+    // a green "finished" badge is seen now; anything that still needs you stays
+    doneUnseen.delete(ws.id);
+    refreshBadge(ws.id);
   });
 
   // if the renderer dies, bring it back WITHOUT killing the ptys — the reloaded
@@ -953,6 +957,7 @@ function initIpc() {
   ipcMain.handle('state:save', (e, id, state) => {
     rendererState.set(id, state);
     persistState(id);
+    refreshBadge(id); // a closed tab may have been the one the badge stood for
     board.touch(id); // tab names / new or closed tabs
     return true;
   });
@@ -1440,6 +1445,7 @@ function initIpc() {
       if (!win.isDestroyed()) win.webContents.send('term:status', termId, st);
     }
     if (notify) notifyAttention(wsId, termId, st);
+    refreshBadge(wsId);
     board.touch(wsId);
   };
   const attnOf = (termId) => {
@@ -1487,6 +1493,7 @@ function initIpc() {
   claudefeed.onActivity((termId) => modelguard.noteActivity(termId));
   claudefeed.onData((wsId, termId, feed) => {
     modelguard.noteFeedModel(termId, feed && feed.model && feed.model.id);
+    refreshBadge(wsId); // question / permission / failed / background / internet change the badge
     for (const win of workspaceWindowsFor(wsId)) {
       if (!win.isDestroyed()) win.webContents.send('term:feed', { termId, feed });
     }
@@ -1986,7 +1993,7 @@ app.whenReady().then(async () => {
   // self-update IPC (every mode: a smoke window asks too); checks only start below
   appupdate.init({ app, BrowserWindow, ipcMain, shell, logger, wsId: workspaceId, quit: () => app.quit() });
   initStateFlush();
-  ensureOverlayIcons(); // fire-and-forget: taskbar badge icons for agent status
+  taskbadge.ensureIcons().catch(() => {}); // the newer per-state badge icons (main/taskbadge.cjs)
 
   // dev hot-reload: OPT-IN (--watch / VIBESPACE_WATCH=1) — normal windows never watch
   require('./devwatch.cjs').start({ app, BrowserWindow, ptyhost, logger, root: U.ROOT });
