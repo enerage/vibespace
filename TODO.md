@@ -181,9 +181,10 @@ Build in this order. Verify the statusLine and HTTP hooks live in a pty before r
       long-lived one (dev server) so shell-only tabs can move to Working (S/M).
 - [ ] Regenerate the README screenshot: it predates the status bar, + Claude ▾,
       the account chips and the background ring (S).
-- [ ] Launch queue: first real use (PlacementFlow wave 1) after its window restarts;
-      check `queue-agent.cjs --list` empties and the log has `launch queue: opening`.
-- [ ] Taskbar badge (2026-11-28): check the 8 icons on the real taskbar (16 px).
+- [x] Launch queue: first real use (PlacementFlow wave 1, 2026-11-27 21:18-21:19 UTC):
+      4 agents opened 20-30 s apart, each got its conversation id; queue folder empty.
+- [ ] Taskbar badge (2026-11-28): check the 8 icons on the real taskbar (16 px). No window
+      runs that code yet (all started before the commit): needs a ↻ Restart VibeSpace.
 - [ ] Account-move clear-line on macOS (Ctrl+E Ctrl+U before the resume) is untested;
       the Windows Esc path was tested on a real PowerShell pty.
 - [ ] Public showcase: real screenshots for the README (a window that shows nothing
