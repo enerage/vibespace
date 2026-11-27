@@ -54,8 +54,12 @@ If you run one agent at a time in one terminal, you don't need this.
 - **Status lights on every tab.** Amber = working, red = needs you (a
   permission or a question, with the reason on hover), red ✕ = the turn
   failed, green = done, blue ring = done but its background work still runs.
-  Toasts and a taskbar badge when an agent needs you; Ctrl+Shift+U jumps to
-  the next one.
+  Toasts when an agent needs you, and the window's taskbar icon shows its
+  most urgent agent in the same colours; Ctrl+Shift+U jumps to the next one.
+- **Launch queue.** `node scripts/queue-agent.cjs --repo <repo> --name <tab>
+  --prompt <first message> [--in 3m]` opens a new agent with that first message
+  in the repo's window, without switching to it: for a batch of sessions spaced
+  out, or a weekly one from a scheduled task.
 - **Inbox** (📥, Ctrl+Shift+M). The final reply of every turn, failed turns and
   open questions of the window's agents, with unread marks, so a report
   doesn't drown under tool output.
