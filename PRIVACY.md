@@ -71,7 +71,10 @@ you can decide before you install it.
 - **Windows:** a Start Menu shortcut per workspace (so it can be pinned as its
   own app), a Desktop shortcut when you ask for one, and the Explorer
   right-click entry "Open with VibeSpace" (per-user registry keys under
-  `HKCU\Software\Classes`) when you turn it on.
+  `HKCU\Software\Classes`) when you turn it on. With ⚙ Hide from taskbar on,
+  it sets that workspace's tray icon to "show next to the clock" once
+  (`IsPromoted` under `HKCU\Control Panel\NotifyIconSettings`, the same switch
+  as Settings → Taskbar → Other system tray icons); after that it's your choice.
 - **Cloud sessions** (*Send to cloud*): a token account signs in once into its
   own folder `~/.vibespace/cloud/<account>`, used only for cloud calls.
 

@@ -46,6 +46,7 @@ const accounts = require('./accounts.cjs');
 const usageprobe = require('./usageprobe.cjs');
 const launchqueue = require('./launchqueue.cjs');
 const taskbadge = require('./taskbadge.cjs');
+const traymode = require('./traymode.cjs');
 const netwatch = require('./netwatch.cjs');
 const modelguard = require('./modelguard.cjs');
 const appupdate = require('./appupdate.cjs'); // packaged self-update (GitHub Releases)
@@ -349,7 +350,41 @@ function refreshBadge(wsId) {
   for (const w of workspaceWindowsFor(wsId)) {
     if (w.isDestroyed()) continue;
     try { w.setOverlayIcon(icon || null, kind ? taskbadge.LABEL[kind] : ''); } catch {}
+    traymode.setBadge(w, icon, kind ? taskbadge.LABEL[kind] : ''); // hidden from the taskbar: the tray icon shows it
   }
+}
+
+// ⚙ "Hide from taskbar" (state.hideTaskbar, per workspace, Windows): the window
+// lives in the notification area instead (main/traymode.cjs). Applied when the
+// window opens (before it shows: no button flash) and on every state save.
+function applyTrayMode(wsId) {
+  if (process.platform !== 'win32' || smoke) return;
+  const st = rendererState.get(wsId) || loadState(wsId);
+  const want = st.hideTaskbar === true;
+  for (const w of workspaceWindowsFor(wsId)) {
+    if (w.isDestroyed() || traymode.isOn(w) === want) continue;
+    if (want) {
+      const kind = badgeShown.get(wsId) || '';
+      traymode.enable(w, {
+        wsOf: () => workspaces.get(wsId),
+        front: bringToFront,
+        badgeFile: taskbadge.iconFor(kind),
+        label: kind ? taskbadge.LABEL[kind] : '',
+        onShowInTaskbar: () => {
+          const cur = rendererState.get(wsId);
+          if (cur) cur.hideTaskbar = false; // a save still in flight must not turn it back on
+          if (traymode.disable(w)) taskbarBack(wsId);
+          if (!w.isDestroyed()) w.webContents.send('ws:hideTaskbar', false); // the ⚙ switch follows
+        },
+      });
+    } else if (traymode.disable(w)) taskbarBack(wsId);
+  }
+}
+
+// the taskbar button is back: it has no overlay yet, so paint the badge again
+function taskbarBack(wsId) {
+  badgeShown.delete(wsId);
+  refreshBadge(wsId);
 }
 
 // ---------- state persistence (enriched with tracked session ids) ----------
@@ -666,6 +701,7 @@ function createWorkspaceWindow(ws, { shot = false } = {}) {
   winInfo.set(win.id, { wsId: ws.id });
   win.once('ready-to-show', () => {
     if (shot) return; // screenshot mode shows the window itself
+    applyTrayMode(ws.id); // before show: a hidden-from-taskbar window never flashes a button
     // after ↻ Restart: always maximized + focused (2026-09-29);
     // otherwise restore the remembered maximized state
     if (restarted || (saved && saved.maximized)) win.maximize();
@@ -722,7 +758,9 @@ function createWorkspaceWindow(ws, { shot = false } = {}) {
   });
 
   win.on('close', () => persistState(ws.id));
+  const winId = win.id; // a destroyed window can't be asked for it
   win.on('closed', () => {
+    traymode.forget(winId);
     winInfo.delete(win.id);
     sessions.stop(ws.id);
     tablog.forget(ws.id);
@@ -911,7 +949,10 @@ function initIpc() {
           setDockIcon(ws.iconPath); // a new PNG path every time, like the .ico
         } else {
           win.setIcon(ws.iconPath);
-          rebuildTaskbarButton(win, ws); // the taskbar cached the old icon when the button was made
+          // the taskbar cached the old icon when the button was made; a window in
+          // tray mode has no button (a new AppID could bring one back): repaint the tray
+          if (traymode.isOn(win)) traymode.refresh(win);
+          else rebuildTaskbarButton(win, ws);
         }
         // reload without killing: the renderer re-attaches to live ptys (Layer 2)
         win.reload(); // pick up the new logo in the top bar
@@ -957,6 +998,7 @@ function initIpc() {
   ipcMain.handle('state:save', (e, id, state) => {
     rendererState.set(id, state);
     persistState(id);
+    applyTrayMode(id); // ⚙ Hide from taskbar
     refreshBadge(id); // a closed tab may have been the one the badge stood for
     board.touch(id); // tab names / new or closed tabs
     return true;

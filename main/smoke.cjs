@@ -2104,6 +2104,21 @@ async function runSmoke(hooks = {}) {
       check('taskbar badge: tab kinds like the lights, most urgent wins, green only when unseen, icons built', Object.values(rules).every(Boolean), JSON.stringify({ rules, kinds }));
     }
 
+    // ⚙ Hide from taskbar (main/traymode.cjs): the tray icon's GUID is a valid
+    // UUID, stable per workspace + exe (Windows keeps the user's show/hide
+    // choice by it), and differs between workspaces and between exes
+    {
+      const tm = require('./traymode.cjs');
+      const g1 = tm.trayGuid('alpha-1', 'C:\\x\\electron.exe');
+      const rules = {
+        format: /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(g1),
+        stable: g1 === tm.trayGuid('alpha-1', 'C:\\X\\Electron.exe'),
+        perWorkspace: g1 !== tm.trayGuid('beta-2', 'C:\\x\\electron.exe'),
+        perExe: g1 !== tm.trayGuid('alpha-1', 'C:\\y\\VibeSpace.exe'),
+      };
+      check('tray mode: per-workspace tray GUID is a stable UUID, distinct per workspace and exe', Object.values(rules).every(Boolean), JSON.stringify({ rules, g1 }));
+    }
+
     // launch queue (main/launchqueue.cjs): only due requests for this repo,
     // oldest first; expired ones split off; a claimed file is gone
     {

@@ -56,6 +56,8 @@ If you run one agent at a time in one terminal, you don't need this.
   failed, green = done, blue ring = done but its background work still runs.
   Toasts when an agent needs you, and the window's taskbar icon shows its
   most urgent agent in the same colours; Ctrl+Shift+U jumps to the next one.
+  A workspace can also hide from the taskbar and live next to the clock
+  instead (⚙ → Hide from taskbar, Windows).
 - **Launch queue.** `node scripts/queue-agent.cjs --repo <repo> --name <tab>
   --prompt <first message> [--in 3m]` opens a new agent with that first message
   in the repo's window, without switching to it: for a batch of sessions spaced

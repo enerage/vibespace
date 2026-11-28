@@ -5,6 +5,13 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
 ## [Unreleased]
 
 ### Added
+- **Hide a workspace from the taskbar** (⚙ → Hide from taskbar, per workspace,
+  Windows). The window drops its taskbar button and gets an icon next to the
+  clock instead, with the same agent-state dot as the taskbar badge (a red lock
+  for a permission, a ? for a question…). Click it to bring the window up;
+  minimizing hides the window there; right-click it for Show / Hide / Show in
+  taskbar again / Close workspace. The first time, VibeSpace moves the icon out
+  of Windows 11's ^ overflow; after that, Settings → Taskbar decides (2026-11-28).
 - **Right-click menu on preview tabs.** Right-click a file tab for Close, Close
   others, Close to the right, Close saved, Close all, Copy path, Copy relative
   path, Copy file name, Reveal in File Explorer and Git history; right-click the

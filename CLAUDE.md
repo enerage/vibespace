@@ -168,7 +168,7 @@ Key facts encoded in `main/sessions.cjs`:
 
 ## Developing VibeSpace
 
-- `npm run smoke` — 179 self-tests on Windows, 190 on macOS (as of 0.7.4; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
+- `npm run smoke` — 180 self-tests on Windows, 191 on macOS (2026-11-28; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
   touching main-process code, **from a normal shell**: inside a Claude pty the stripped
   PATH and nested ConPTY break the pty test (`powershell.exe` "File not found" /
   AttachConsole) — prepend System32 to PATH and give it its own console, or just use a
@@ -237,6 +237,22 @@ Key facts encoded in `main/sessions.cjs`:
   (green) only for a turn finished while you weren't looking, cleared on window
   focus. Icons `<dataRoot>/icons/badge-<kind>.png` drawn by sharp. macOS keeps
   its Dock dot + bounce.
+  **⚙ Hide from taskbar** (2026-11-28, `main/traymode.cjs`, index.cjs
+  `applyTrayMode`, state.json `hideTaskbar`): `setSkipTaskbar(true)` + a Tray
+  whose image is the logo with the badge composited in (nativeImage reads the
+  .ico, sharp composites; `refreshBadge` feeds it). Applied in ready-to-show
+  BEFORE `show()` (no button flash) and on every `state:save`. Minimize →
+  `hide()` (no button = a stray title bar otherwise). A logo change in tray
+  mode repaints the tray and skips `rebuildTaskbarButton` (a new AppID could
+  bring a button back). **Windows 11 puts every new tray icon in the ^
+  overflow**: the per-icon switch is `HKCUControl PanelNotifyIconSettings<n>`
+  `IsPromoted` (DWORD), the key found by our `IconGuid`; explorer applies a
+  change at once (verified with screenshots). Explorer itself writes
+  `IsPromoted=0` when it re-registers an icon, so "absent" can't mean "never
+  set": we promote once per GUID, recorded in `<dataRoot>/tray-promoted.json`.
+  The Tray GUID hashes wsId + exe path (Electron ties an unsigned exe's GUID to
+  its path: dev and installed must differ). Test the taskbar side through UI
+  Automation (`Shell_TrayWnd` descendants named "<ws> - 1 running window").
 - **Claude data feed** (0.6.16): `main/claudefeed.cjs` runs a `127.0.0.1:<random port>`
   server; the same settings file adds a statusLine (`curl` POST to `/sl`) and
   `type: 'http'` hooks (`/hook/<Event>`), tab id in the `x-vs-term` header

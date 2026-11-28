@@ -206,6 +206,7 @@ export function init(opts) {
   $('#wt-setup').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
   $('#wt-copy-env').addEventListener('change', opts.persist);
   $('#git-fetch').addEventListener('change', opts.persist); // main reads it at each fetch round
+  $('#hide-taskbar').addEventListener('change', opts.persist); // main applies it on the save (traymode.cjs)
 
   // theme swatch grid — click = instant live preview, persisted by the caller
   const grid = $('#theme-grid');

@@ -32,6 +32,7 @@ function persistNow() {
     wtSetup: $('#wt-setup').value.trim(),
     wtCopyEnv: $('#wt-copy-env').checked,
     gitFetch: $('#git-fetch').checked,
+    hideTaskbar: $('#hide-taskbar').checked, // main/traymode.cjs (Windows)
     theme: state.theme || 'vibespace',
     termPosition: state.termPosition || 'bottom',
     treeWidth: $('#tree-pane').getBoundingClientRect().width,
@@ -406,6 +407,10 @@ async function main() {
   if (typeof state.wtSetup === 'string') $('#wt-setup').value = state.wtSetup;
   if (typeof state.wtCopyEnv === 'boolean') $('#wt-copy-env').checked = state.wtCopyEnv;
   if (typeof state.gitFetch === 'boolean') $('#git-fetch').checked = state.gitFetch;
+  if (typeof state.hideTaskbar === 'boolean') $('#hide-taskbar').checked = state.hideTaskbar;
+  if (isMac()) $('#hide-taskbar-row').classList.add('hidden'); // Windows only for now
+  // tray icon → "Show in taskbar again": main already brought the button back
+  vs.onHideTaskbar((on) => { $('#hide-taskbar').checked = Boolean(on); persist(); });
   if (state.treeWidth) $('#tree-pane').style.width = state.treeWidth + 'px';
   applyTermPosition();
   wireLayoutToggle();
