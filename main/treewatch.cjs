@@ -17,9 +17,9 @@ function start(wsId, repoPath) {
   const state = { repoPath, watcher: null, timer: null };
   try {
     state.watcher = fs.watch(repoPath, { recursive: true }, (event, filename) => {
-      if (!filename) return;
-      const rel = String(filename).replace(/\\/g, '/');
-      if (U.isIgnoredPath(rel)) return;
+      // no name = Windows dropped events (a burst overflowed its buffer): refresh anyway
+      const rel = filename ? String(filename).replace(/\\/g, '/') : '';
+      if (rel && U.isWatchIgnored(rel)) return;
       clearTimeout(state.timer);
       state.timer = setTimeout(() => listener(wsId), 700);
     });

@@ -126,6 +126,12 @@ function readBackup(file, fallback, why) {
 // Shared ignore rules for the file tree, the Ctrl+P index, and the tree watcher.
 const IGNORED_NAMES = new Set(['node_modules', '.git', 'dist', 'build', 'out', 'coverage', '__pycache__', '.next', '.venv', 'venv', 'target', '.cache', '.turbo', '.parcel-cache', '.idea', '*.egg-info', 'playwright-report', 'test-results', '.nx', '.angular', '.sst', '.expo', '.output']);
 const IGNORED_SUFFIXES = ['.tsbuildinfo', '.eslintcache', '.stackdump'];
+// Output-style names the file TREE still shows (dimmed) and watches: people and
+// agents keep real deliverables in them (a repo's out/ of screenshots and
+// drafts was invisible, 2026-11-28: "I see the folder in Explorer"). Ctrl+P,
+// search, the logo scan and the diff list keep skipping them via IGNORED_NAMES.
+const OUTPUT_NAMES = new Set(['dist', 'build', 'out', 'coverage', 'target', 'playwright-report', 'test-results']);
+const TREE_HIDDEN_NAMES = new Set([...IGNORED_NAMES].filter(n => !OUTPUT_NAMES.has(n)));
 
 // <repo>/.claude/worktrees holds the worktree tabs' checkouts (0.6.36): full copies
 // of the repo that would show every file twice in the tree and Ctrl+P
@@ -135,6 +141,15 @@ const isAgentWorktrees = (parentName, name) => name === 'worktrees' && parentNam
 function isIgnoredPath(rel) {
   const segs = rel.split('/');
   if (segs.some(s => IGNORED_NAMES.has(s))) return true;
+  if (segs.some((s, i) => i > 0 && isAgentWorktrees(segs[i - 1], s))) return true;
+  const last = segs[segs.length - 1];
+  return IGNORED_SUFFIXES.some(s => last.endsWith(s));
+}
+
+// the tree watcher: like isIgnoredPath, but output folders count (they're shown)
+function isWatchIgnored(rel) {
+  const segs = rel.split('/');
+  if (segs.some(s => TREE_HIDDEN_NAMES.has(s))) return true;
   if (segs.some((s, i) => i > 0 && isAgentWorktrees(segs[i - 1], s))) return true;
   const last = segs[segs.length - 1];
   return IGNORED_SUFFIXES.some(s => last.endsWith(s));
@@ -275,7 +290,10 @@ module.exports = {
   dataRoot,
   IGNORED_NAMES,
   IGNORED_SUFFIXES,
+  OUTPUT_NAMES,
+  TREE_HIDDEN_NAMES,
   isIgnoredPath,
+  isWatchIgnored,
   isAgentWorktrees,
   jailed,
   ensureDir,

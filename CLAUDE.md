@@ -168,7 +168,7 @@ Key facts encoded in `main/sessions.cjs`:
 
 ## Developing VibeSpace
 
-- `npm run smoke` — 180 self-tests on Windows, 191 on macOS (2026-11-28; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
+- `npm run smoke` — 181 self-tests on Windows, 192 on macOS (2026-11-28; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
   touching main-process code, **from a normal shell**: inside a Claude pty the stripped
   PATH and nested ConPTY break the pty test (`powershell.exe` "File not found" /
   AttachConsole) — prepend System32 to PATH and give it its own console, or just use a
@@ -785,6 +785,14 @@ Key facts encoded in `main/sessions.cjs`:
   - `document.hidden` is true for OCCLUDED windows too, not just minimized
     ones. Pollers that skip when hidden must still run once on start and on
     `visibilitychange`.
+- **What the file tree hides** (2026-11-28, `util.cjs`): `fs:list` and the tree
+  watcher use `TREE_HIDDEN_NAMES` / `isWatchIgnored` (caches only); output
+  names (`OUTPUT_NAMES`: out, dist, build, coverage, target, test-results,
+  playwright-report) are listed dimmed (`entry.output`) and watched. Ctrl+P,
+  Search, logoscan and gitdiff keep the full `IGNORED_NAMES`. A repo's `out/`
+  of agent deliverables was invisible before ("I see it in Explorer"). A
+  watcher event with no filename (Windows buffer overflow) refreshes instead
+  of being dropped. The window's focus event also rebuilds the tree.
 - **The file tree rebuilds off-screen** (0.6.44, `tree.js` `buildDom`).
   `addDirNode` is async (one `fsList` per open folder), so "clear `#tree`,
   fill it, restore `scrollTop`" restored the scroll on an EMPTY box and the

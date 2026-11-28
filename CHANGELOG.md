@@ -4,6 +4,15 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
 
 ## [Unreleased]
 
+### Fixed
+- **Folders named out, dist, build, coverage, target, test-results or
+  playwright-report now show in the file tree** (dimmed) and refresh live. The
+  tree hid every folder with those names, so a repo that keeps its
+  deliverables in `out/` showed nothing there while Explorer did. Ctrl+P and
+  Search still skip them. node_modules, .git, .next and the other caches stay
+  hidden. Also: when Windows drops file-change events in a burst, the tree
+  now refreshes instead of missing them (2026-11-28).
+
 ### Added
 - **Hide a workspace from the taskbar** (⚙ → Hide from taskbar, per workspace,
   Windows). The window drops its taskbar button and gets an icon next to the

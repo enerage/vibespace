@@ -666,6 +666,12 @@ async function runSmoke(hooks = {}) {
     check('ignore-path filter', U.isIgnoredPath('src/node_modules/pkg/x.js') === true && U.isIgnoredPath('a/b.tsbuildinfo') === true && U.isIgnoredPath('src/new-file.ts') === false
       && U.isIgnoredPath('.claude/worktrees/agent-5/src/a.js') === true && U.isIgnoredPath('.claude/settings.json') === false
       && U.isIgnoredPath('src/worktrees/a.js') === false, '');
+    // out/, dist/, build/… are shown in the tree and watched, but stay out of Ctrl+P/search
+    check('output folders: tree shows + watches them, index still skips them',
+      !U.TREE_HIDDEN_NAMES.has('out') && U.TREE_HIDDEN_NAMES.has('node_modules') && U.IGNORED_NAMES.has('out')
+      && U.isWatchIgnored('out/shot.png') === false && U.isWatchIgnored('app/dist/a.js') === false
+      && U.isWatchIgnored('node_modules/x/a.js') === true && U.isWatchIgnored('.claude/worktrees/a/b.js') === true
+      && U.isIgnoredPath('out/shot.png') === true, '');
     tw.stop('tw-ws');
     try { fs.rmSync(path.join(U.dataRoot(), 'treewatch-smoke'), { recursive: true, force: true }); } catch {}
     void ignoredFired;

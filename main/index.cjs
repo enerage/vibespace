@@ -1097,13 +1097,13 @@ function initIpc() {
     if (!fs.existsSync(dir)) return { entries: [] };
     const out = [];
     for (const name of fs.readdirSync(dir)) {
-      if (U.IGNORED_NAMES.has(name)) continue;
+      if (U.TREE_HIDDEN_NAMES.has(name)) continue; // out/, dist/, build/… are shown, dimmed
       if (U.IGNORED_SUFFIXES.some(s => name.endsWith(s))) continue;
       if (U.isAgentWorktrees(path.basename(dir), name)) continue;
       const full = path.join(dir, name);
       let isDir = false;
       try { isDir = fs.statSync(full).isDirectory(); } catch { continue; }
-      out.push({ name, path: full, dir: isDir });
+      out.push({ name, path: full, dir: isDir, ...(isDir && U.OUTPUT_NAMES.has(name) ? { output: true } : {}) });
     }
     out.sort((a, b) => (a.dir === b.dir) ? a.name.localeCompare(b.name) : (a.dir ? -1 : 1));
     return { entries: out };

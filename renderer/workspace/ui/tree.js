@@ -200,8 +200,9 @@ function applyGitClasses() {
   }
 }
 
-async function addDirNode(container, dirPath, name, expandedHere) {
-  const row = el('div', 'tree-row');
+async function addDirNode(container, dirPath, name, expandedHere, output = false) {
+  const row = el('div', 'tree-row' + (output ? ' output' : ''));
+  if (output) row.title = 'Build/output folder: shown here, but skipped by Ctrl+P and Search';
   row.dataset.rel = relOf(dirPath);
   row.dataset.dir = '1';
   row.innerHTML = `<span class="caret">${expandedHere ? '▾' : '▸'}</span>📁 <span class="tree-name">${escape(name)}</span>`;
@@ -215,7 +216,7 @@ async function addDirNode(container, dirPath, name, expandedHere) {
     const { entries } = await vs.fsList(dirPath);
     for (const entry of entries) {
       if (entry.dir) {
-        await addDirNode(children, entry.path, entry.name, expanded.has(entry.path));
+        await addDirNode(children, entry.path, entry.name, expanded.has(entry.path), Boolean(entry.output));
       } else {
         const frow = el('div', 'tree-row');
         frow.dataset.rel = relOf(entry.path);

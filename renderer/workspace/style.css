@@ -385,6 +385,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 13.5px/1.45 "
   cursor: pointer; white-space: nowrap; font-size: 12.8px;
 }
 .tree-row:hover { background: var(--hover); }
+.tree-row.output > .tree-name { opacity: 0.6; } /* out/, dist/, build/…: shown, not indexed */
 .tree-row.droptarget { background: color-mix(in srgb, var(--ok) 18%, transparent); outline: 1px solid var(--ok); }
 .tree-row.active { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text); }
 .tree-row .caret { width: 10px; color: var(--dim); font-size: 9px; text-align: center; flex: none; }
