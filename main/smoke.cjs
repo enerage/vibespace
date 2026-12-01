@@ -2146,15 +2146,22 @@ async function runSmoke(hooks = {}) {
       const f = path.join(d, `smoke-${process.pid}.json`);
       fs.writeFileSync(f, JSON.stringify({ id: 'x', repo, name: 'smoke', prompt: 'hello there', notBefore: 0, addedAt: Date.now() }));
       lq.tick(() => [{ wsId: 'smoke-lq', repoPath: repo, send: (it) => sent.push(it) }]);
+      // a rename request (queue-agent.cjs --rename): goes out at once, even right after a launch
+      const renamed = [];
+      const f2 = path.join(d, `smoke-${process.pid}-r.json`);
+      fs.writeFileSync(f2, JSON.stringify({ id: 'y', kind: 'rename', repo, from: 'PF · 01 old', to: 'Agency Sales', notBefore: 0, addedAt: Date.now() }));
+      lq.tick(() => [{ wsId: 'smoke-lq', repoPath: repo, send: (it) => sent.push(it), rename: (it) => renamed.push(it) }]);
       const rules = {
+        renamed: renamed.length === 1 && renamed[0].from === 'PF · 01 old' && renamed[0].to === 'Agency Sales' && sent.length === 1 && !fs.existsSync(f2),
+        renameNeedsTo: lq.parseItem({ kind: 'rename', repo, from: 'x' }) === null,
         order: r.due.map(i => i.name).join(',') === 'first,second',
         expired: r.expired.length === 1 && r.expired[0].name === 'old',
         noPrompt: lq.parseItem({ repo, name: 'n' }) === null,
         delivered: sent.length === 1 && sent[0].name === 'smoke' && sent[0].prompt === 'hello there',
         claimed: !fs.existsSync(f) && !fs.readdirSync(d).some(n => n.startsWith(`smoke-${process.pid}`)),
       };
-      try { fs.rmSync(f, { force: true }); } catch {}
-      check('launch queue: due requests for this repo only, oldest first, expired split off, claimed file removed', Object.values(rules).every(Boolean), JSON.stringify(rules));
+      try { fs.rmSync(f, { force: true }); fs.rmSync(f2, { force: true }); } catch {}
+      check('launch queue: due requests for this repo only, oldest first, expired split off, claimed file removed, renames delivered at once', Object.values(rules).every(Boolean), JSON.stringify(rules));
     }
 
     // usage probe (main/usageprobe.cjs): claude's own /usage text → status-line

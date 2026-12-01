@@ -2026,6 +2026,30 @@ function wireTabDrag(bar, t) {
   });
 }
 
+// a name chosen by the user (typed, or sent by queue-agent.cjs --rename)
+function applyName(tab, v) {
+  if (v && v !== tab.name) tab.named = 'user'; // a name you chose is never auto-renamed
+  if (v && v !== tab.name && tab.isClaude) {
+    tab.pendingRename = rcLabel(v); // phone + /resume list name: sent when the agent is idle
+    tab.name = v;
+    syncClaudeName(tab);
+  } else if (v) tab.name = v;
+}
+
+// rename the ONE tab whose name is exactly `from` → 'ok' | why not
+export function renameByName(from, to) {
+  const v = String(to || '').trim();
+  const hits = [...tabs.values()].filter(t => t.name === String(from || '').trim());
+  if (!v) return 'empty new name';
+  if (!hits.length) return 'no tab with that name';
+  if (hits.length > 1) return `${hits.length} tabs have that name`;
+  if (document.querySelector('#tabs .rename')) return 'a rename is being typed'; // never under the user's fingers
+  applyName(hits[0], v);
+  renderTabBar();
+  persist();
+  return 'ok';
+}
+
 function startRename(tabEl, labelEl, tab) {
   if (tabEl.querySelector('.rename')) return; // already renaming this tab
   const input = el('input', 'rename');
@@ -2040,13 +2064,7 @@ function startRename(tabEl, labelEl, tab) {
   input.focus();
   input.select();
   const commit = () => {
-    const v = input.value.trim();
-    if (v && v !== tab.name) tab.named = 'user'; // a name you typed is never auto-renamed
-    if (v && v !== tab.name && tab.isClaude) {
-      tab.pendingRename = rcLabel(v); // phone + /resume list name: sent when the agent is idle
-      tab.name = v;
-      syncClaudeName(tab);
-    } else if (v) tab.name = v;
+    applyName(tab, input.value.trim());
     input.remove(); // redraws are skipped while .rename is live — clear it BEFORE rebuilding
     renderTabBar();
     persist();

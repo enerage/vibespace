@@ -4,6 +4,13 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
 
 ## [Unreleased]
 
+### Added
+- **Rename open agent tabs by command.** `node scripts/queue-agent.cjs --repo
+  <repo> --rename "<current name>" --to "<new name>"` renames the one tab with
+  exactly that name, within ~10 s, as if you had typed it (never auto-renamed
+  afterwards; the claude session's name follows when the agent is idle).
+  Lets an agent shorten a batch of tab names it launched (2026-12-01).
+
 ### Fixed
 - **Folders named out, dist, build, coverage, target, test-results or
   playwright-report now show in the file tree** (dimmed) and refresh live. The

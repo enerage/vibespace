@@ -6,7 +6,13 @@
 //
 //   node scripts/queue-agent.cjs --repo D:\Repositories\Foo --name "Foo · 05 task" \
 //        --prompt "Read docs/x.md and do it." [--in 3m | --at 2026-11-27T09:00]
+//   node scripts/queue-agent.cjs --repo D:RepositoriesFoo --rename "Foo · 05 task" --to "Task"
 //   node scripts/queue-agent.cjs --list
+//
+// --rename renames the ONE open tab with exactly that name (like typing the
+// new name yourself: it is never auto-renamed afterwards, and the claude
+// session's name follows when the agent is idle). A miss is logged as
+// "launch queue: rename … skipped: <why>" in the window's log.
 //
 // The window of that repo must be open; the request waits for it up to a day.
 // The prompt becomes claude's first argument: double quotes, $, backticks and
@@ -49,7 +55,8 @@ if (a.list) {
   for (const n of names) {
     try {
       const j = JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8'));
-      console.log(`${new Date(j.notBefore).toLocaleString()}  ${j.name}  (${j.repo})`);
+      const what = j.kind === 'rename' ? `rename "${j.from}" → "${j.to}"` : j.name;
+      console.log(`${new Date(j.notBefore).toLocaleString()}  ${what}  (${j.repo})`);
     } catch {}
   }
   if (!names.length) console.log('(queue is empty)');
@@ -57,7 +64,11 @@ if (a.list) {
 }
 
 if (typeof a.repo !== 'string') fail('--repo <path> is required');
-if (typeof a.prompt !== 'string' || !a.prompt.trim()) fail('--prompt "<first message>" is required');
+const renaming = a.rename !== undefined;
+if (renaming) {
+  if (typeof a.rename !== 'string' || !a.rename.trim()) fail('--rename "<current tab name>" needs the name');
+  if (typeof a.to !== 'string' || !a.to.trim()) fail('--to "<new name>" is required with --rename');
+} else if (typeof a.prompt !== 'string' || !a.prompt.trim()) fail('--prompt "<first message>" is required');
 const repo = path.resolve(a.repo);
 if (!fs.existsSync(repo)) fail(`repo not found: ${repo}`);
 let notBefore = Date.now();
@@ -70,17 +81,21 @@ if (typeof a.in === 'string') {
   if (!Number.isFinite(t)) fail(`--at takes a date like 2026-11-27T09:00, got "${a.at}"`);
   notBefore = t;
 }
-const item = {
-  id: crypto.randomUUID(),
-  repo,
-  name: typeof a.name === 'string' ? a.name : 'agent',
-  prompt: a.prompt.trim(),
-  notBefore,
-  addedAt: Date.now(),
-};
+const item = renaming
+  ? { id: crypto.randomUUID(), kind: 'rename', repo, from: a.rename.trim(), to: a.to.trim(), notBefore, addedAt: Date.now() }
+  : {
+    id: crypto.randomUUID(),
+    repo,
+    name: typeof a.name === 'string' ? a.name : 'agent',
+    prompt: a.prompt.trim(),
+    notBefore,
+    addedAt: Date.now(),
+  };
 fs.mkdirSync(dir, { recursive: true });
 // write + rename, so the app never reads a half-written request
 const tmp = path.join(dir, item.id + '.tmp');
 fs.writeFileSync(tmp, JSON.stringify(item, null, 2));
 fs.renameSync(tmp, path.join(dir, item.id + '.json'));
-console.log(`queued "${item.name}" for ${repo} at ${new Date(notBefore).toLocaleString()}`);
+console.log(renaming
+  ? `queued rename "${item.from}" → "${item.to}" for ${repo} (applied within ~10 s while its window is open)`
+  : `queued "${item.name}" for ${repo} at ${new Date(notBefore).toLocaleString()}`);

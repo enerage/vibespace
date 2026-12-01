@@ -481,6 +481,12 @@ async function main() {
   vs.onAgentsLaunch((item) => {
     if (item && item.prompt) terms.newAgentWithTask(item.name || 'agent', item.prompt, { activate: false, exact: Boolean(item.name) });
   });
+  // scripts/queue-agent.cjs --rename "<tab>" --to "<new>": like a rename you typed
+  vs.onAgentsRename((item) => {
+    if (!item || !item.from || !item.to) return;
+    const r = terms.renameByName(item.from, item.to);
+    if (r !== 'ok') console.warn(`launch queue: rename "${item.from}" → "${item.to}" skipped: ${r}`);
+  });
   wirePresence();
   if (shot) viewer.open(ws.repoPath + (isMac() ? '/README.md' : '\\README.md'), 'README.md'); // docs mode: show code in the preview
 

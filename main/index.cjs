@@ -1597,7 +1597,11 @@ function initIpc() {
       const win = BrowserWindow.fromId(id);
       const ws = info && workspaces.get(info.wsId);
       if (!win || win.isDestroyed() || !ws) return null;
-      return { wsId: ws.id, repoPath: ws.repoPath, send: (item) => win.webContents.send('agents:launch', item) };
+      return {
+        wsId: ws.id, repoPath: ws.repoPath,
+        send: (item) => win.webContents.send('agents:launch', item),
+        rename: (item) => win.webContents.send('agents:rename', item),
+      };
     }).filter(Boolean));
   }
   claudefeed.onLimits((limits) => {

@@ -3,6 +3,8 @@
 // open new agents, each with a name and a first prompt ("open these 4 session
 // briefs, 3 min apart"). One file per request in <dataRoot>/launch-queue/:
 //   { id, repo, name, prompt, notBefore (ms), addedAt (ms) }
+// or a rename of an open tab (2026-12-01, "can tabs be renamed by a command?"):
+//   { id, kind: 'rename', repo, from (exact current tab name), to, notBefore, addedAt }
 // written by scripts/queue-agent.cjs (or anything that writes the same shape).
 // Each request is its own file, so writers never race each other, and the
 // window that takes one CLAIMS it with a rename first (atomic on the same
@@ -25,11 +27,18 @@ const normRepo = (p) => path.resolve(String(p || '')).replace(/[\\/]+$/, '').toL
 function parseItem(j) {
   if (!j || typeof j !== 'object') return null;
   const repo = typeof j.repo === 'string' ? j.repo.trim() : '';
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const when = { notBefore: num(j.notBefore) || 0, addedAt: num(j.addedAt) || 0 };
+  if (j.kind === 'rename') {
+    const from = typeof j.from === 'string' ? j.from.trim().slice(0, 80) : '';
+    const to = typeof j.to === 'string' ? j.to.trim().slice(0, 80) : '';
+    if (!repo || !from || !to) return null;
+    return { kind: 'rename', repo, from, to, name: to, ...when };
+  }
   const name = typeof j.name === 'string' ? j.name.trim().slice(0, 80) : '';
   const prompt = typeof j.prompt === 'string' ? j.prompt.trim().slice(0, 4000) : '';
   if (!repo || !prompt) return null;
-  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-  return { repo, name: name || 'agent', prompt, notBefore: num(j.notBefore) || 0, addedAt: num(j.addedAt) || 0 };
+  return { kind: 'launch', repo, name: name || 'agent', prompt, ...when };
 }
 
 // which of these requests (with their file names) a window on `repoPath` should
@@ -77,16 +86,23 @@ function claim(file) {
 const lastLaunch = new Map(); // wsId -> ms
 let timer = null;
 
-// windows: () => [{ wsId, repoPath, send(item) }]
+// windows: () => [{ wsId, repoPath, send(item), rename(item) }]
 function tick(windows) {
   const items = readAll();
   if (!items.length) return;
   const now = Date.now();
   for (const w of windows()) {
-    const { due, expired } = pick(items, w.repoPath, now);
+    const { due: all, expired } = pick(items, w.repoPath, now);
     for (const it of expired) {
       if (claim(it.file)) logger.info(`launch queue: dropped "${it.name}" for ${w.repoPath} (older than a day)`);
     }
+    // renames start nothing: all due ones go at once, no spacing
+    for (const it of all.filter(x => x.kind === 'rename')) {
+      if (!claim(it.file)) continue;
+      logger.info(`launch queue: renaming "${it.from}" → "${it.to}" in ws=${w.wsId}`);
+      try { w.rename({ from: it.from, to: it.to }); } catch (e) { logger.warn('launch queue: ' + e.message); }
+    }
+    const due = all.filter(x => x.kind !== 'rename');
     if (!due.length || now - (lastLaunch.get(w.wsId) || 0) < GAP_MS) continue;
     const it = due[0];
     if (!claim(it.file)) continue; // another window took it
