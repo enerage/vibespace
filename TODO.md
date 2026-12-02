@@ -183,6 +183,12 @@ Build in this order. Verify the statusLine and HTTP hooks live in a pty before r
       the account chips and the background ring (S).
 - [x] Launch queue: first real use (PlacementFlow wave 1, 2026-11-27 21:18-21:19 UTC):
       4 agents opened 20-30 s apart, each got its conversation id; queue folder empty.
+- [ ] 0.8.0 (2026-12-02): the updater feed (REST `/releases?per_page=30`) did not list v0.8.0
+      for 30+ min after publishing (GitHub partial outage; `releases/latest` did). Check
+      it lists it now, so 0.7.x installs get the Update toast.
+- [ ] z.ai GLM-5.4 live check after the quota reset (2026-12-06 ~04:10 Sofia): the upgraded
+      account starts on glm-5.4[1m], answers, and no 529 "overloaded" with the two
+      beta/attribution switches on (zai-org/GLM-5#183).
 - [ ] Taskbar badge (2026-11-28): check the 8 icons on the real taskbar (16 px). No window
       runs that code yet (all started before the commit): needs a ↻ Restart VibeSpace.
 - [ ] Account-move clear-line on macOS (Ctrl+E Ctrl+U before the resume) is untested;
