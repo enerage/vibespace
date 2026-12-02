@@ -4,19 +4,7 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
 
 ## [Unreleased]
 
-### Changed
-- **z.ai accounts use GLM-5.4** (z.ai's new main model, 2026-11-23, with vision).
-  New z.ai accounts get it as the main model; an existing account still on
-  the old default GLM-5.3 moves to GLM-5.4 once, when a window starts on this
-  version. A model you set yourself is never changed. GLM-5.3 Flash stays the
-  fast model (2026-12-02).
-
-### Fixed
-- **A z.ai weekly/monthly or 5-hour quota now counts as "out of usage".**
-  z.ai's own message ("Weekly/Monthly Limit Exhausted. Your limit will reset
-  at 2026-12-06 10:10:59") wasn't recognized, so the account never showed as
-  out, its reset time wasn't shown and new agents could still start on it.
-  The reset is read in z.ai's time zone (UTC+8) (2026-12-02).
+## [0.8.0] — 2026-12-02
 
 ### Added
 - **Rename open agent tabs by command.** `node scripts/queue-agent.cjs --repo
@@ -30,17 +18,6 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
   An agent that is working, waiting for you or running background work is
   skipped unless `--force`. `--list-tabs` prints each agent tab's name,
   idle/busy and session id (2026-12-02).
-
-### Fixed
-- **Folders named out, dist, build, coverage, target, test-results or
-  playwright-report now show in the file tree** (dimmed) and refresh live. The
-  tree hid every folder with those names, so a repo that keeps its
-  deliverables in `out/` showed nothing there while Explorer did. Ctrl+P and
-  Search still skip them. node_modules, .git, .next and the other caches stay
-  hidden. Also: when Windows drops file-change events in a burst, the tree
-  now refreshes instead of missing them (2026-11-28).
-
-### Added
 - **Hide a workspace from the taskbar** (⚙ → Hide from taskbar, per workspace,
   Windows). The window drops its taskbar button and gets an icon next to the
   clock instead, with the same agent-state dot as the taskbar badge (a red lock
@@ -69,6 +46,13 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
   button (2026-11-06).
 
 ### Changed
+- **z.ai accounts use GLM-5.4** (z.ai's new main model, 2026-11-23, with vision).
+  New z.ai accounts get it as the main model; an existing account still on
+  the old default GLM-5.3 moves to GLM-5.4 once, when a window starts on this
+  version. A model you set yourself is never changed. GLM-5.3 Flash stays the
+  fast model. z.ai tabs no longer send Claude Code's experimental beta headers
+  and attribution block: GLM-5.4 answers them with "overloaded" (529) errors
+  (a z.ai bug, open since its launch week) (2026-12-02).
 - **The taskbar icon shows every agent state, like the tab lights.** Amber while
   an agent works, red with a lock / ? / ✕ for a permission, a question or a
   failed turn, a dashed ring while waiting for the internet, a blue ring for
@@ -83,6 +67,18 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
   never leaves Claude Code. The chip looks the same (2026-11-06).
 
 ### Fixed
+- **A z.ai weekly/monthly or 5-hour quota now counts as "out of usage".**
+  z.ai's own message ("Weekly/Monthly Limit Exhausted. Your limit will reset
+  at 2026-12-06 10:10:59") wasn't recognized, so the account never showed as
+  out, its reset time wasn't shown and new agents could still start on it.
+  The reset is read in z.ai's time zone (UTC+8) (2026-12-02).
+- **Folders named out, dist, build, coverage, target, test-results or
+  playwright-report now show in the file tree** (dimmed) and refresh live. The
+  tree hid every folder with those names, so a repo that keeps its
+  deliverables in `out/` showed nothing there while Explorer did. Ctrl+P and
+  Search still skip them. node_modules, .git, .next and the other caches stay
+  hidden. Also: when Windows drops file-change events in a burst, the tree
+  now refreshes instead of missing them (2026-11-28).
 - **An account move can no longer type a broken resume command.** After moving an
   agent to another account, VibeSpace types `claude --resume …` into the tab's
   shell. A stray character already on the shell line got glued in front

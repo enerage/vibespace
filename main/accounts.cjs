@@ -1035,6 +1035,14 @@ function endpointTabSettings(env) {
     put('ANTHROPIC_DEFAULT_FABLE_MODEL_NAME', row.name);
     put('ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION', row.description);
   }
+  // GLM-5.4 answers HTTP 529 "overloaded" to claude's experimental beta headers
+  // and its attribution/billing block (zai-org/GLM-5#183, open since launch
+  // week, 2026-11; Claude Code auto mode broke too). Neither does anything on
+  // z.ai, so its tabs never send them. Both names verified in claude.exe.
+  if (presetId === 'zai') {
+    put('CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS', '1');
+    put('CLAUDE_CODE_ATTRIBUTION_HEADER', '0');
+  }
   if (rows.length) out.modelPicker = { replaceBuiltInOptions: true, options: rows };
   return out;
 }

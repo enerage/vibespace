@@ -2424,6 +2424,8 @@ async function runSmoke(hooks = {}) {
         notOn5xx: acc.classifyFailure({ type: 'server_error', message: '' }, null, zText.replace('429', '500').replace('[1310]', ''), zNow).usageLimit === false,
         preset54: acc.PRESETS.zai.env.ANTHROPIC_DEFAULT_OPUS_MODEL === 'glm-5.4[1m]' && acc.PRESETS.zai.upgrades['glm-5.3[1m]'] === 'glm-5.4[1m]',
         label54: acc.endpointTabSettings({ ANTHROPIC_BASE_URL: 'https://api.z.ai/api/anthropic', ANTHROPIC_DEFAULT_OPUS_MODEL: 'glm-5.4[1m]' }).env.ANTHROPIC_DEFAULT_OPUS_MODEL_NAME === 'GLM-5.4 (full)',
+        // GLM-5.4 returns 529 to claude's beta headers / attribution block (zai-org/GLM-5#183)
+        noBetas: (() => { const e = acc.endpointTabSettings({ ANTHROPIC_BASE_URL: 'https://api.z.ai/api/anthropic', ANTHROPIC_DEFAULT_OPUS_MODEL: 'glm-5.4[1m]' }).env; const o = acc.endpointTabSettings({ ANTHROPIC_BASE_URL: 'https://example.com/api', ANTHROPIC_DEFAULT_OPUS_MODEL: 'x' }).env; return e.CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS === '1' && e.CLAUDE_CODE_ATTRIBUTION_HEADER === '0' && !('CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS' in o); })(),
       };
       check('z.ai: quota 429 is a usage limit (reset read as UTC+8), preset on GLM-5.4', Object.values(zr).every(Boolean), JSON.stringify({ zr, z }));
     }

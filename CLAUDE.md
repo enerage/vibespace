@@ -579,6 +579,14 @@ Key facts encoded in `main/sessions.cjs`:
     `[claude-code:unrecognized_model]`) HANGS for minutes on a 429 instead of
     failing like `glm-5.3`/`glm-5.2` do: probe quota/model questions with a
     direct POST to `<base>/v1/messages`, not with `claude -p`.
+    **GLM-5.4 + Claude Code headers:** 5.4 answers HTTP 529 "overloaded" when
+    claude sends its experimental beta headers or its attribution/billing block
+    (zai-org/GLM-5#183, open; rolling back to 5.3 fixed it for the reporter), so
+    `endpointTabSettings` adds `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` and
+    `CLAUDE_CODE_ATTRIBUTION_HEADER=0` to every z.ai preset tab (the account's
+    own env still wins). Not yet verified live: the owner's quota was out until
+    2026-12-06 when this shipped. Effort: testers call `max` near-unusable on
+    5.4 ("marathon thinking"); `high`/`low` are the usable levels.
   - **Adding accounts is preset-first** (0.6.50): `accounts.PRESETS` (today:
     `zai`, base URL + timeout + GLM model names + 1M auto-compact window, from
     the owner's working config) + `addPreset(id, label, key, { models })` share
