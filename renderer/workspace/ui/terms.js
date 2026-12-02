@@ -7,7 +7,7 @@ import * as parked from './parked.js';
 import * as cloud from './cloud.js';
 import * as inputsel from './inputsel.js';
 import * as automove from './automove.js';
-import { setupPrefix, setupLines, bgRefusal, exitBlocked, clearLineKeys, JOB_ID, cloudSendLine, teleportLine, cloudLoginLine, cloudSession, shortTask, CLOUD_ID, shQuote } from './shellcmd.js';
+import { setupPrefix, setupLines, bgRefusal, exitBlocked, clearLineKeys, JOB_ID, cloudSendLine, teleportLine, cloudLoginLine, cloudSession, signInUrl, shortTask, CLOUD_ID, shQuote } from './shellcmd.js';
 
 // terminal tabs: each hosts a PowerShell pty; "claude" tabs run Claude Code and
 // get their session id tracked (main process) so they can be resumed after updates.
@@ -527,6 +527,7 @@ export function init(opts) {
     if (tab.resumeWatch) watchResume(tab, chunk);
     if (tab.exitWatch) watchExit(tab, chunk);
     if (tab.cloudWatch) watchCloud(tab, chunk);
+    if (tab.tokenWatch) watchToken(tab, chunk);
     const t0 = tab.lagT0;
     if (t0 == null) { tab.term.write(chunk); return; }
     // first output after a typed key: time key → parsed (+ next paint)
@@ -1719,8 +1720,36 @@ function fixProvider(tab) {
 }
 
 // Preferences → "Open a setup-token tab": a plain tab running the token flow
+// claude setup-token opens the DEFAULT browser, which is usually signed in to
+// your main claude.ai account: the key then belongs to that account, whatever
+// you meant to add (it happened to the owner twice, 2026-12-03). On Windows the
+// tab gets a BROWSER claude can't start, so claude prints the link instead, and
+// VibeSpace opens it in a private window of the default browser (main/
+// privatebrowser.cjs). A browser it doesn't know gets the link + a hint.
 export function openSetupTokenTab() {
-  return createTab({ name: nextName('setup-token'), cwd: repoPath, run: 'claude setup-token' });
+  if (isMac()) return createTab({ name: nextName('setup-token'), cwd: repoPath, run: 'claude setup-token' });
+  const tab = createTab({ name: nextName('setup-token'), cwd: repoPath, run: `$env:BROWSER='vibespace-private-window'; claude setup-token` });
+  tab.tokenWatch = { until: Date.now() + 3 * 60 * 1000, tail: '' };
+  return tab;
+}
+
+function watchToken(tab, chunk) {
+  const w = tab.tokenWatch;
+  if (Date.now() > w.until) { tab.tokenWatch = null; return; }
+  w.tail = (w.tail + chunk).slice(-16000);
+  if (!w.tail.includes('oauth/authorize')) return;
+  const url = signInUrl(w.tail);
+  if (!url) return;
+  tab.tokenWatch = null;
+  vs.openSignInPrivate(url).then((r) => {
+    if (r && r.ok) {
+      toast(`Sign-in opened in a private ${r.browser} window. Sign in there with the account this key is for.`, 'ok');
+      return;
+    }
+    toast("Open the link in this tab in a PRIVATE browser window and sign in with the account this key is for (your normal browser is signed in to your main account).", 'err', {
+      action: { label: 'Copy link', run: () => vs.writeClipboard(url) },
+    });
+  }).catch(() => {});
 }
 
 // "<workspace> · <tab>", safe inside a PowerShell double-quoted string: no

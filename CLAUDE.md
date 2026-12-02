@@ -168,7 +168,7 @@ Key facts encoded in `main/sessions.cjs`:
 
 ## Developing VibeSpace
 
-- `npm run smoke` — 182 self-tests on Windows, 193 on macOS (2026-12-02; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
+- `npm run smoke` — 183 self-tests on Windows, 194 on macOS (2026-12-03; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
   touching main-process code, **from a normal shell**: inside a Claude pty the stripped
   PATH and nested ConPTY break the pty test (`powershell.exe` "File not found" /
   AttachConsole) — prepend System32 to PATH and give it its own console, or just use a
@@ -453,6 +453,20 @@ Key facts encoded in `main/sessions.cjs`:
     `accounts.DECRYPT_PS` snippet.
   - Token accounts get no `--remote-control` in either the wrapper or
     `claudeCommand`. Remote Control refuses setup-tokens.
+  - **A setup-token's account can't be read** (2026-12-03): `claude auth status
+    --json` with `CLAUDE_CODE_OAUTH_TOKEN` shows `authMethod: oauth_token` and NO
+    email/org (the login shows email, orgId, planTier). The owner's "second
+    account" key turned out to be his main one: `setup-token` opens the default
+    browser, already signed in. So "Get a token" (Windows) runs `$env:BROWSER=
+    'vibespace-private-window'; claude setup-token`: claude honors `BROWSER`
+    (settings `browser` ?? env), the spawn fails, and it prints "Browser didn't
+    open?" plus the link as an OSC 8 hyperlink (claude 2.1.334);
+    `terms.watchToken` → `shellcmd.signInUrl` → `util:openSignInPrivate` →
+    `main/privatebrowser.cjs` (default https ProgId → its open command →
+    `--inprivate`/`--incognito`/`-private-window`). Live-tested up to the IPC
+    with a stub (no browser was opened on the owner's PC); the spawn itself
+    is untested. Two Claude accounts showing the same weekly %/reset = check
+    they aren't the same account.
   - Seen live 2026-10-07: a conversation that ran with Remote Control on the
     login account, resumed on a token account WITHOUT `--remote-control`, still
     shows "Remote Control disconnected — Claude.ai login expired — run /login".

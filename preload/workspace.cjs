@@ -91,6 +91,7 @@ contextBridge.exposeInMainWorld('vs', {
   cloudPrepare: (accountId, opts) => ipcRenderer.invoke('cloud:prepare', accountId, opts || {}),
   cloudGitInfo: () => ipcRenderer.invoke('cloud:gitInfo'),
   cloudOpenUrl: (url) => ipcRenderer.invoke('cloud:openUrl', url),
+  openSignInPrivate: (url) => ipcRenderer.invoke('util:openSignInPrivate', url),
   waitClaudeExit: (termId, timeoutMs, noKill) => ipcRenderer.invoke('pty:waitClaudeExit', termId, timeoutMs, Boolean(noKill)),
   claudeRunning: (termId) => ipcRenderer.invoke('pty:claudeRunning', termId),
   onAccountSwitch: (cb) => ipcRenderer.on('account:switch', (e, msg) => cb(msg)),

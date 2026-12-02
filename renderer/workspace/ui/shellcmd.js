@@ -166,6 +166,22 @@ export function cloudLoginLine(opts = {}) {
 // exclude: text whose ids don't count (the task itself, echoed by the shell).
 export const CLOUD_ID = /^(?:session|cse)_[0-9A-Za-z]{8,64}$/;
 const CLOUD_ID_IN = /(?<![0-9A-Za-z_])((?:session|cse)_[0-9A-Za-z]{8,64})(?![0-9A-Za-z_])/g;
+// claude setup-token's sign-in link. With a BROWSER that can't start, claude
+// prints "Browser didn't open? Use the URL below to sign in" and the link as an
+// OSC 8 hyperlink (the whole URL, while the visible text may wrap); seen on
+// claude 2.1.334. The plain text is the fallback.
+const SIGNIN_RE = /https:\/\/(?:claude\.ai|console\.anthropic\.com|platform\.claude\.com)\/oauth\/authorize\?[^\s\x07\x1b"'<>]+/;
+export function signInUrl(text) {
+  const s = String(text || '');
+  const osc = /\x1b\]8;[^;\x07\x1b]*;([^\x07\x1b]+)(?:\x07|\x1b\\)/g;
+  for (let m; (m = osc.exec(s));) {
+    const hit = SIGNIN_RE.exec(m[1]);
+    if (hit && hit.index === 0) return hit[0];
+  }
+  const plain = SIGNIN_RE.exec(s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ''));
+  return plain ? plain[0] : null;
+}
+
 export function cloudSession(text, { exclude = '' } = {}) {
   const t = String(text || '').replace(ANSI, '');
   const ex = String(exclude || '');

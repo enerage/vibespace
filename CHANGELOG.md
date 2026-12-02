@@ -4,6 +4,16 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
 
 ## [Unreleased]
 
+### Fixed
+- **"Get a token" no longer makes a key for the wrong account.** It opened
+  claude's sign-in in your normal browser, which is already signed in to your
+  main claude.ai account, so the "second account" key quietly belonged to the
+  first one (and nothing can tell which account a key belongs to afterwards).
+  On Windows the sign-in now opens in a private window of your default
+  browser (Edge InPrivate, Chrome/Brave incognito, Firefox private): sign in
+  there with the account you are adding. An unknown browser gets the link to
+  copy instead (2026-12-03).
+
 ## [0.8.0] — 2026-12-02
 
 ### Added

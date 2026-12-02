@@ -47,6 +47,7 @@ const usageprobe = require('./usageprobe.cjs');
 const launchqueue = require('./launchqueue.cjs');
 const taskbadge = require('./taskbadge.cjs');
 const traymode = require('./traymode.cjs');
+const privatebrowser = require('./privatebrowser.cjs');
 const netwatch = require('./netwatch.cjs');
 const modelguard = require('./modelguard.cjs');
 const appupdate = require('./appupdate.cjs'); // packaged self-update (GitHub Releases)
@@ -1413,6 +1414,13 @@ function initIpc() {
     const [b, dirty] = await Promise.all([githistory.branch(root), githistory.dirty(root)]);
     if (!b) return null;
     return { head: b.head, detached: b.detached, upstream: b.upstream, ahead: b.ahead, behind: b.behind, operation: b.operation, dirty };
+  });
+  // "Get a token": claude's sign-in link in a private window, so the key is made
+  // for the account you sign in with, not the one the browser already has
+  ipcMain.handle('util:openSignInPrivate', async (e, url) => {
+    const r = await privatebrowser.open(String(url || ''));
+    logger.info(`setup-token: sign-in link ${r.ok ? `opened in a private ${r.browser} window` : `not opened privately (${r.why})`}`);
+    return r;
   });
   ipcMain.handle('cloud:openUrl', (e, url) => {
     if (!cloud.isWebUrl(url)) return false;

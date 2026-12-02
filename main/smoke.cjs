@@ -1638,6 +1638,27 @@ async function runSmoke(hooks = {}) {
       Object.values(r).every(v => v === true), JSON.stringify(r) + (got.every(Boolean) ? '' : ' out=' + out.slice(0, 400)));
   }
 
+  // "Get a token" (2026-12-03): claude's sign-in link out of the setup-token
+  // output (OSC 8 hyperlink, as claude 2.1.334 prints it with a BROWSER that
+  // can't start) and the private-window switch of the default browser
+  {
+    const sc = await import(require('node:url').pathToFileURL(path.join(U.ROOT, 'renderer', 'workspace', 'ui', 'shellcmd.js')).href);
+    const pb = require('./privatebrowser.cjs');
+    const E = '\x1b';
+    const out = `Browser didn't open?Use the URLbelowtosignin(c to copy)${E}]8;id=u-1;https://claude.ai/oauth/authorize?code=true&client_id=c&state=s${E}\\https://claude.ai/oauth/auth\r\norize?code=true${E}]8;;${E}\\`;
+    const r = {
+      osc: sc.signInUrl(out) === 'https://claude.ai/oauth/authorize?code=true&client_id=c&state=s',
+      plain: sc.signInUrl('open https://claude.ai/oauth/authorize?x=1 here') === 'https://claude.ai/oauth/authorize?x=1',
+      otherHost: sc.signInUrl('https://claude.ai.evil.example/oauth/authorize?x=1') === null,
+      edge: JSON.stringify(pb.parseOpenCommand('"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe" --single-argument %1')) === JSON.stringify({ exe: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', flag: '--inprivate' }),
+      chrome: (pb.parseOpenCommand('"C:\\x\\chrome.exe" -- "%1"') || {}).flag === '--incognito',
+      firefox: (pb.parseOpenCommand('"C:\\x\\firefox.exe" -osint -url "%1"') || {}).flag === '-private-window',
+      unknown: pb.parseOpenCommand('"C:\\x\\notepad.exe" %1') === null,
+      onlySignIn: pb.isSignInUrl('https://claude.ai/oauth/authorize?a=1') && !pb.isSignInUrl('https://example.com/oauth/authorize?a=1') && !pb.isSignInUrl('https://claude.ai/oauth/authorize?a=1" --x'),
+    };
+    check('Get a token: sign-in link read from claude, private-window switch per browser', Object.values(r).every(Boolean), JSON.stringify(r));
+  }
+
   // 22c-posix. the macOS twins in shellcmd.js (zsh/bash): pure string checks on
   //      every platform; on darwin the lines also RUN under /bin/zsh and
   //      /bin/bash: the setup goes through eval in a subshell (# / quotes /
