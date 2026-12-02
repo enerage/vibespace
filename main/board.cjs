@@ -38,6 +38,8 @@ function buildSummary({ wsId, name, terminals, statusOf, feedOf, reasonOf, now =
       contextPct: f && f.context && typeof f.context.pct === 'number' ? f.context.pct : null,
       tasks: items.length ? { done: items.filter(x => x.status === 'completed').length, total: items.length } : null,
       turnEndedAt: (f && f.turnEndedAt) || null,
+      sessionId: t.claudeSessionId || null, // queue-agent.cjs --list-tabs / --close-session
+      background: f && Array.isArray(f.background) ? f.background.length : 0,
     });
   }
   return { wsId, name: name || wsId, updatedAt: now, agents };

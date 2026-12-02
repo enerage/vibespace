@@ -386,6 +386,17 @@ Key facts encoded in `main/sessions.cjs`:
   (`applyName`: `named='user'`, `pendingRename` → `/rename` when idle). Exact
   name match on ONE tab; a miss or a duplicate logs `launch queue: rename …
   skipped: <why>` (renderer warn), and nothing renames while a rename input is open.
+  **Closes** too (2026-12-02, `--close "<tab>"` / `--close-session <id prefix ≥8>`
+  [`--force`], `kind: 'close'`): `agents:close` → `terms.closeByCommand` =
+  `removeTab` (pty tree kill, like ✕ after its confirm) WITHOUT
+  `afterWorktreeTabClosed`, so a command never deletes a worktree. Busy =
+  status working/waiting, an open dialog (`feed.attention`) or
+  `feed.background` non-empty; right after a restart a resumed tab has no
+  status yet and counts as idle. Result lines: `launch queue: closed …` /
+  `close … skipped: <why>`. `--list-tabs` reads `<dataRoot>/board/<wsId>.json`
+  (board summaries now carry `sessionId` + `background`), so it lists only
+  claude/feed tabs of an OPEN window. Claude's own ListAgents names
+  ("placementflow-9a") are not mapped: use the session id.
 - **Agent board** (0.6.19, `renderer/workspace/ui/board.js`, ▦ or Ctrl+Shift+B):
   - It is an overlay inside `#term-hosts`, so xterms are never disposed or refit
     when it opens or closes.

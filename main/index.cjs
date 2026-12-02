@@ -1601,6 +1601,7 @@ function initIpc() {
         wsId: ws.id, repoPath: ws.repoPath,
         send: (item) => win.webContents.send('agents:launch', item),
         rename: (item) => win.webContents.send('agents:rename', item),
+        close: (item) => win.webContents.send('agents:close', item),
       };
     }).filter(Boolean));
   }

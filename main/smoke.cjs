@@ -2154,6 +2154,15 @@ async function runSmoke(hooks = {}) {
       const rules = {
         renamed: renamed.length === 1 && renamed[0].from === 'PF · 01 old' && renamed[0].to === 'Agency Sales' && sent.length === 1 && !fs.existsSync(f2),
         renameNeedsTo: lq.parseItem({ kind: 'rename', repo, from: 'x' }) === null,
+        // close (queue-agent.cjs --close / --close-session): name or a hex session id, force only when true
+        close: (() => {
+          const c1 = lq.parseItem({ kind: 'close', repo, from: 'Polish' });
+          const c2 = lq.parseItem({ kind: 'close', repo, session: 'ABCDEF12-3456', force: true });
+          return c1 && c1.kind === 'close' && c1.from === 'Polish' && c1.force === false
+            && c2 && c2.session === 'abcdef12-3456' && c2.force === true
+            && lq.parseItem({ kind: 'close', repo }) === null
+            && lq.parseItem({ kind: 'close', repo, session: 'x; rm -rf' }) === null;
+        })(),
         order: r.due.map(i => i.name).join(',') === 'first,second',
         expired: r.expired.length === 1 && r.expired[0].name === 'old',
         noPrompt: lq.parseItem({ repo, name: 'n' }) === null,

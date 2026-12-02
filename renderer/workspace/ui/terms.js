@@ -2036,6 +2036,28 @@ function applyName(tab, v) {
   } else if (v) tab.name = v;
 }
 
+// queue-agent.cjs --close: close the ONE tab with exactly that name (or whose
+// claude session id starts with `session`, 8+ chars), like clicking its ✕ —
+// the conversation stays saved. A busy agent (mid-turn, in a dialog, or with
+// background work running) is skipped unless `force`. A worktree tab's
+// worktree is KEPT (Kept worktrees lists it): nothing is deleted by command.
+export function closeByCommand({ from, session, force } = {}) {
+  const name = String(from || '').trim();
+  const sid = String(session || '').trim().toLowerCase();
+  const hits = [...tabs.values()].filter(t => (name ? t.name === name : sid.length >= 8 && String(t.sessionId || '').toLowerCase().startsWith(sid)));
+  if (!hits.length) return name ? 'no tab with that name' : 'no tab with that session';
+  if (hits.length > 1) return `${hits.length} tabs match`;
+  const tab = hits[0];
+  if (!force) {
+    const f = feeds.get(tab.id);
+    if (tab.status === 'working') return 'busy (working)';
+    if (tab.status === 'waiting' || (f && f.attention)) return 'busy (waiting for an answer)';
+    if (f && Array.isArray(f.background) && f.background.length) return 'busy (background work running)';
+  }
+  removeTab(tab.id);
+  return 'ok';
+}
+
 // rename the ONE tab whose name is exactly `from` → 'ok' | why not
 export function renameByName(from, to) {
   const v = String(to || '').trim();

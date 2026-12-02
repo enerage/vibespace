@@ -487,6 +487,13 @@ async function main() {
     const r = terms.renameByName(item.from, item.to);
     if (r !== 'ok') console.warn(`launch queue: rename "${item.from}" → "${item.to}" skipped: ${r}`);
   });
+  // queue-agent.cjs --close "<tab>" | --close-session <id> [--force]
+  vs.onAgentsClose((item) => {
+    if (!item) return;
+    const r = terms.closeByCommand(item);
+    const what = item.from ? `"${item.from}"` : `session ${item.session}`;
+    console.warn(r === 'ok' ? `launch queue: closed ${what}` : `launch queue: close ${what} skipped: ${r}`);
+  });
   wirePresence();
   if (shot) viewer.open(ws.repoPath + (isMac() ? '/README.md' : '\\README.md'), 'README.md'); // docs mode: show code in the preview
 

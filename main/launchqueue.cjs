@@ -5,6 +5,8 @@
 //   { id, repo, name, prompt, notBefore (ms), addedAt (ms) }
 // or a rename of an open tab (2026-12-01, "can tabs be renamed by a command?"):
 //   { id, kind: 'rename', repo, from (exact current tab name), to, notBefore, addedAt }
+// or a close of an open agent tab (2026-12-02), by exact name or claude session id:
+//   { id, kind: 'close', repo, from?, session?, force?, notBefore, addedAt }
 // written by scripts/queue-agent.cjs (or anything that writes the same shape).
 // Each request is its own file, so writers never race each other, and the
 // window that takes one CLAIMS it with a rename first (atomic on the same
@@ -34,6 +36,12 @@ function parseItem(j) {
     const to = typeof j.to === 'string' ? j.to.trim().slice(0, 80) : '';
     if (!repo || !from || !to) return null;
     return { kind: 'rename', repo, from, to, name: to, ...when };
+  }
+  if (j.kind === 'close') {
+    const from = typeof j.from === 'string' ? j.from.trim().slice(0, 80) : '';
+    const session = typeof j.session === 'string' && /^[0-9a-f-]{8,40}$/i.test(j.session.trim()) ? j.session.trim().toLowerCase() : '';
+    if (!repo || (!from && !session)) return null;
+    return { kind: 'close', repo, from, session, force: j.force === true, name: from || session, ...when };
   }
   const name = typeof j.name === 'string' ? j.name.trim().slice(0, 80) : '';
   const prompt = typeof j.prompt === 'string' ? j.prompt.trim().slice(0, 4000) : '';
@@ -86,7 +94,7 @@ function claim(file) {
 const lastLaunch = new Map(); // wsId -> ms
 let timer = null;
 
-// windows: () => [{ wsId, repoPath, send(item), rename(item) }]
+// windows: () => [{ wsId, repoPath, send(item), rename(item), close(item) }]
 function tick(windows) {
   const items = readAll();
   if (!items.length) return;
@@ -102,7 +110,13 @@ function tick(windows) {
       logger.info(`launch queue: renaming "${it.from}" → "${it.to}" in ws=${w.wsId}`);
       try { w.rename({ from: it.from, to: it.to }); } catch (e) { logger.warn('launch queue: ' + e.message); }
     }
-    const due = all.filter(x => x.kind !== 'rename');
+    // closes too: each one is checked (busy agents are skipped) by the window
+    for (const it of all.filter(x => x.kind === 'close')) {
+      if (!claim(it.file)) continue;
+      logger.info(`launch queue: closing "${it.from || 'session ' + it.session}"${it.force ? ' (force)' : ''} in ws=${w.wsId}`);
+      try { w.close({ from: it.from, session: it.session, force: it.force }); } catch (e) { logger.warn('launch queue: ' + e.message); }
+    }
+    const due = all.filter(x => x.kind !== 'rename' && x.kind !== 'close');
     if (!due.length || now - (lastLaunch.get(w.wsId) || 0) < GAP_MS) continue;
     const it = due[0];
     if (!claim(it.file)) continue; // another window took it

@@ -10,6 +10,12 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
   exactly that name, within ~10 s, as if you had typed it (never auto-renamed
   afterwards; the claude session's name follows when the agent is idle).
   Lets an agent shorten a batch of tab names it launched (2026-12-01).
+- **Close open agent tabs by command, and list them.** `--close "<tab name>"`
+  or `--close-session <claude session id>` closes that one tab like its ✕ (the
+  conversation stays saved and resumable; a worktree tab's worktree is kept).
+  An agent that is working, waiting for you or running background work is
+  skipped unless `--force`. `--list-tabs` prints each agent tab's name,
+  idle/busy and session id (2026-12-02).
 
 ### Fixed
 - **Folders named out, dist, build, coverage, target, test-results or
