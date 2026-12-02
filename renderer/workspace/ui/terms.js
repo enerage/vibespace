@@ -1191,9 +1191,12 @@ export async function openCloudSetupTab(accountId) {
   const tab = createTab({
     name: parked.uniqueName(`☁ sign-in ${label}`, new Set([...tabs.values()].map(t => t.name))),
     cwd: repoPath,
-    run: cloudLoginLine({ configDir: p.configDir }),
+    // a token account's cloud sign-in must be THAT account: its sign-in link
+    // opens in a private window too (the owner's came out as his main account)
+    run: (p.configDir && !isMac() ? `$env:BROWSER='vibespace-private-window'; ` : '') + cloudLoginLine({ configDir: p.configDir }),
     cloudTab: { kind: 'setup', account: accountId },
   });
+  if (p.configDir && !isMac()) tab.tokenWatch = { until: Date.now() + CLOUD_SETUP_MAX_MS, tail: '' };
   toast(p.configDir
     ? `Sign in to ${label}'s claude.ai account in this tab (claude's sign-in, or type /login), then /exit. Use the same claude.ai account its token came from.`
     : `Type /login in this tab and sign in to ${label}'s claude.ai account, then /exit.`, '');

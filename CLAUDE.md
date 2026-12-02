@@ -465,7 +465,7 @@ Key facts encoded in `main/sessions.cjs`:
     `main/privatebrowser.cjs` (default https ProgId → its open command →
     `--inprivate`/`--incognito`/`-private-window`). Live-tested up to the IPC
     with a stub (no browser was opened on the owner's PC); the spawn itself
-    is untested. Two Claude accounts showing the same weekly %/reset = check
+    is untested. The token account's cloud sign-in tab (Set up cloud…) gets the same BROWSER + watch (its link only appears after /login; not live-tested). Two Claude accounts showing the same weekly %/reset = check
     they aren't the same account.
   - Seen live 2026-10-07: a conversation that ran with Remote Control on the
     login account, resumed on a token account WITHOUT `--remote-control`, still
