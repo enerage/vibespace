@@ -168,7 +168,7 @@ Key facts encoded in `main/sessions.cjs`:
 
 ## Developing VibeSpace
 
-- `npm run smoke` — 181 self-tests on Windows, 192 on macOS (2026-11-28; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
+- `npm run smoke` — 182 self-tests on Windows, 193 on macOS (2026-12-02; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
   touching main-process code, **from a normal shell**: inside a Claude pty the stripped
   PATH and nested ConPTY break the pty test (`powershell.exe` "File not found" /
   AttachConsole) — prepend System32 to PATH and give it its own console, or just use a
@@ -563,6 +563,22 @@ Key facts encoded in `main/sessions.cjs`:
     endpoint keeps the conversation. `familyForNewSession` matches that model
     against endpoint accounts' models (the `[1m]` suffix is ignored) when the
     tab's family can't tell.
+  - **GLM-5.4** (2026-12-02): the preset's opus slot is `glm-5.4[1m]`; `PRESETS.zai.upgrades`
+    (`glm-5.3[1m]` → `glm-5.4[1m]`) moves an existing account still on the old default
+    ONCE at main start (`upgradePresetModels`: decrypt env, change only slots
+    whose env value equals the stored model, re-encrypt tmp+rename, entry gets
+    `upgraded: ["from>to"]`, which `normalize`/`write` keep). Verified against
+    z.ai with the owner's key (direct POST, no claude): `glm-5.4` answers with the
+    quota 429 like `glm-5.3`, an unknown id gets 400 "[1211] Unknown Model", so
+    the plan knows 5.4. **z.ai's quota error** is a 429 `rate_limit_error`
+    "[1310][Weekly/Monthly Limit Exhausted. Your limit will reset at YYYY-MM-DD
+    HH:MM:SS]" (1308 = 5-hour), never matched `LIMIT_TEXT_RE` before;
+    `classifyFailure` now marks the account out with `parseZaiReset` (UTC+8: the
+    request ids carry the same clock). **Testing gotcha:** `claude -p` with a GLM
+    id claude doesn't know (`glm-5.4`, `glm-5.3-flash`, `glm-4.7`; stderr
+    `[claude-code:unrecognized_model]`) HANGS for minutes on a 429 instead of
+    failing like `glm-5.3`/`glm-5.2` do: probe quota/model questions with a
+    direct POST to `<base>/v1/messages`, not with `claude -p`.
   - **Adding accounts is preset-first** (0.6.50): `accounts.PRESETS` (today:
     `zai`, base URL + timeout + GLM model names + 1M auto-compact window, from
     the owner's working config) + `addPreset(id, label, key, { models })` share

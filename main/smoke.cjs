@@ -1752,7 +1752,7 @@ async function runSmoke(hooks = {}) {
     const opts = (s) => (s.modelPicker ? s.modelPicker.options.map(o => `${o.model}=${o.label}`).join('|') : null);
     const r = {
       zaiRows: z.modelPicker && z.modelPicker.replaceBuiltInOptions === true && opts(z) === 'glm-5.3[1m]=GLM-5.3 (full)|glm-5.3-flash[1m]=GLM-5.3 Flash (fast)',
-      zaiDesc: z.modelPicker && z.modelPicker.options[0].description === 'z.ai · the full model · 1M context',
+      zaiDesc: z.modelPicker && z.modelPicker.options[0].description === 'z.ai · the previous full model · 1M context',
       zaiNames: z.env.ANTHROPIC_DEFAULT_OPUS_MODEL_NAME === 'GLM-5.3 (full)' && z.env.ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME === 'GLM-5.3 Flash (fast)',
       fable: z.env.ANTHROPIC_DEFAULT_FABLE_MODEL === 'glm-5.3[1m]' && z.env.ANTHROPIC_DEFAULT_FABLE_MODEL_NAME === 'GLM-5.3 (full)',
       noSecretNoOverride: !('ANTHROPIC_AUTH_TOKEN' in z.env) && !('ANTHROPIC_DEFAULT_OPUS_MODEL' in z.env),
@@ -2411,6 +2411,23 @@ async function runSmoke(hooks = {}) {
     };
     check('accounts.parseReset (4 forms + day/year rollover)', Object.values(pr).every(Boolean), JSON.stringify(pr));
 
+    // z.ai's Coding Plan quota 429 (seen live 2026-12-02): a usage limit, reset in
+    // UTC+8; and the preset's GLM-5.4 default + upgrade from the old one
+    {
+      const zNow = Date.UTC(2026, 11, 2, 18, 0);
+      const zText = 'API Error: Request rejected (429) · [1310][Weekly/Monthly Limit Exhausted. Your limit will reset at 2026-12-06 10:10:59][2026120300065420edf72b73974c55]';
+      const z = acc.classifyFailure({ type: 'rate_limit', message: '' }, null, zText, zNow, null);
+      const zr = {
+        limit: z.usageLimit === true && z.reason === 'weekly/monthly limit',
+        utc8: z.until === Date.UTC(2026, 11, 6, 2, 10, 59),
+        pastIsNull: acc.parseZaiReset(zText, Date.UTC(2026, 11, 7)) === null,
+        notOn5xx: acc.classifyFailure({ type: 'server_error', message: '' }, null, zText.replace('429', '500').replace('[1310]', ''), zNow).usageLimit === false,
+        preset54: acc.PRESETS.zai.env.ANTHROPIC_DEFAULT_OPUS_MODEL === 'glm-5.4[1m]' && acc.PRESETS.zai.upgrades['glm-5.3[1m]'] === 'glm-5.4[1m]',
+        label54: acc.endpointTabSettings({ ANTHROPIC_BASE_URL: 'https://api.z.ai/api/anthropic', ANTHROPIC_DEFAULT_OPUS_MODEL: 'glm-5.4[1m]' }).env.ANTHROPIC_DEFAULT_OPUS_MODEL_NAME === 'GLM-5.4 (full)',
+      };
+      check('z.ai: quota 429 is a usage limit (reset read as UTC+8), preset on GLM-5.4', Object.values(zr).every(Boolean), JSON.stringify({ zr, z }));
+    }
+
     const weekly = acc.classifyFailure({ type: 'rate_limit', message: 'You\'ve hit your weekly limit · resets Oct 5, 3pm (Europe/Berlin)' }, null, null, now);
     const viaTranscript = acc.classifyFailure({ type: 'rate_limit', message: null }, null, 'You\'ve hit your 5-hour limit · resets 3:30pm', now);
     const credits = acc.classifyFailure({ type: 'rate_limit', message: 'You\'re out of usage credits · usage limit for this model' }, null, null, now);
@@ -2803,7 +2820,7 @@ async function runSmoke(hooks = {}) {
         const z = list.find(x => x.id === 'zai') || {};
         const pr = {
           zai: z.name === 'z.ai (GLM)' && z.label === 'z.ai GLM' && typeof z.keyHint === 'string'
-            && Boolean(z.models && z.models.opus === 'glm-5.3[1m]' && z.models.sonnet === 'glm-5.3-flash[1m]' && z.models.haiku === 'glm-5.3-flash[1m]'),
+            && Boolean(z.models && z.models.opus === 'glm-5.4[1m]' && z.models.sonnet === 'glm-5.3-flash[1m]' && z.models.haiku === 'glm-5.3-flash[1m]'),
           noSecrets: !/AUTH_TOKEN|API_KEY|"env"|api\.z\.ai/.test(JSON.stringify(list)),
         };
         check('accounts presets() lists z.ai without env or secrets', Object.values(pr).every(Boolean), JSON.stringify(pr));
@@ -2825,8 +2842,8 @@ async function runSmoke(hooks = {}) {
         pa.added = Boolean(a1.ok && a2.ok);
         pa.labels = r1.label === 'z.ai GLM' && r2.label === 'z.ai GLM 2' && a2.label === 'z.ai GLM 2';
         pa.row = r1.kind === 'endpoint' && r1.family === 'endpoint:api.z.ai' && r1.baseUrl === 'https://api.z.ai/api/anthropic' && r1.preset === 'zai'
-          && Boolean(r1.models && r1.models.opus === 'glm-5.3[1m]' && r1.models.sonnet === 'glm-5.3-flash[1m]' && r1.models.haiku === 'glm-5.3-flash[1m]');
-        pa.override = Boolean(r2.models && r2.models.sonnet === 'glm-smoke-x' && r2.models.opus === 'glm-5.3[1m]' && r2.models.haiku === 'glm-5.3-flash[1m]');
+          && Boolean(r1.models && r1.models.opus === 'glm-5.4[1m]' && r1.models.sonnet === 'glm-5.3-flash[1m]' && r1.models.haiku === 'glm-5.3-flash[1m]');
+        pa.override = Boolean(r2.models && r2.models.sonnet === 'glm-smoke-x' && r2.models.opus === 'glm-5.4[1m]' && r2.models.haiku === 'glm-5.3-flash[1m]');
         pa.pastedZaiIsPreset = (acc.state().accounts.find(x => x.id === epId) || {}).preset === 'zai'; // a pasted z.ai block is z.ai too
         const b2 = a2.ok ? acc.blobPath(a2.id) : null;
         const dec2 = b2 ? await decrypt(b2, a2.id) : '';

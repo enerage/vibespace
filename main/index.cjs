@@ -1589,6 +1589,8 @@ function initIpc() {
     if (!smoke) usageprobe.maybe(st); // an account showing "—" gets one usage request
   });
   if (!smoke) usageprobe.start();
+  // z.ai accounts still on a replaced default model move to its successor once
+  if (!smoke) accounts.upgradePresetModels().catch((e) => logger.warn('accounts: model upgrade: ' + e.message));
   // launch queue (main/launchqueue.cjs): scripts/queue-agent.cjs asks a window
   // to open an agent with a first prompt; each of this process's windows takes
   // the requests for its own repo

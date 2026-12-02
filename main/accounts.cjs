@@ -41,6 +41,11 @@ const TOKEN_RE = /^sk-ant-[A-Za-z0-9_-]{20,}$/; // lenient form of sk-ant-oat01-
 // not a bare "limit reached": a short 429 says "Rate limit reached" and must not move agents
 const LIMIT_TEXT_RE = /hit your [\w -]*limit|usage limit|limit\s*·\s*resets/i;
 const NOT_USAGE_RE = /usage credits/i; // "out of usage credits" is a billing setting, not a limit
+// z.ai's Coding Plan quota, seen live 2026-12-02 (a 429 rate_limit_error):
+//   "[1310][Weekly/Monthly Limit Exhausted. Your limit will reset at 2026-12-06 10:10:59][<request id>]"
+// (1308 is its 5-hour twin). Claude's text never matched LIMIT_TEXT_RE, so the
+// account was never marked out and the reset never shown.
+const ZAI_LIMIT_RE = /\[13(?:08|10)\]|limit exhausted|will reset at \d{4}-\d{2}-\d{2}/i;
 const DEFAULT_BACKOFF_MS = 60 * 60 * 1000;
 
 const file = () => path.join(U.dataRoot(), 'accounts.json');
@@ -80,6 +85,8 @@ function normalize(raw) {
         const m = a.models && typeof a.models === 'object' ? a.models : {};
         const model = (v) => (typeof v === 'string' && v ? v.slice(0, 80) : null);
         accounts[id] = { label, kind: 'endpoint', baseUrl: String(a.baseUrl || '').slice(0, 300), models: { opus: model(m.opus), sonnet: model(m.sonnet), haiku: model(m.haiku) } };
+        // preset model moves already done ("glm-5.3[1m]>glm-5.4[1m]", upgradePresetModels)
+        if (Array.isArray(a.upgraded)) accounts[id].upgraded = a.upgraded.filter(s => typeof s === 'string').slice(0, 20).map(s => s.slice(0, 200));
       } else {
         accounts[id] = { label, kind: 'token' };
       }
@@ -168,7 +175,7 @@ function write(data) {
   const eps = {};
   const rest = {};
   for (const [id, a] of Object.entries(data.accounts)) {
-    if (a.kind === 'endpoint') eps[id] = { label: a.label, baseUrl: a.baseUrl, models: a.models };
+    if (a.kind === 'endpoint') eps[id] = { label: a.label, baseUrl: a.baseUrl, models: a.models, ...(a.upgraded ? { upgraded: a.upgraded } : {}) };
     else rest[id] = a;
   }
   writeFile(endpointsFile(), eps);
@@ -940,7 +947,7 @@ const PRESETS = {
     env: {
       ANTHROPIC_BASE_URL: 'https://api.z.ai/api/anthropic',
       API_TIMEOUT_MS: '3000000',
-      ANTHROPIC_DEFAULT_OPUS_MODEL: 'glm-5.3[1m]',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'glm-5.4[1m]',
       ANTHROPIC_DEFAULT_SONNET_MODEL: 'glm-5.3-flash[1m]',
       ANTHROPIC_DEFAULT_HAIKU_MODEL: 'glm-5.3-flash[1m]',
       CLAUDE_CODE_AUTO_COMPACT_WINDOW: '900000',
@@ -949,9 +956,14 @@ const PRESETS = {
     // claude's `[1m]` suffix (endpointTabSettings). A model not listed here
     // (renamed by z.ai, or set under Advanced) gets the generic row.
     modelLabels: {
-      'glm-5.3': { name: 'GLM-5.3 (full)', description: 'z.ai · the full model' },
+      'glm-5.4': { name: 'GLM-5.4 (full)', description: 'z.ai · the full model (vision)' },
+      'glm-5.3': { name: 'GLM-5.3 (full)', description: 'z.ai · the previous full model' },
       'glm-5.3-flash': { name: 'GLM-5.3 Flash (fast)', description: 'z.ai · faster and lighter' },
     },
+    // a model z.ai replaced → its successor. An account still on the old
+    // DEFAULT (never set by hand) moves once (upgradePresetModels); GLM-5.4
+    // launched 2026-11-23, and z.ai's own Claude Code guide now sets it.
+    upgrades: { 'glm-5.3[1m]': 'glm-5.4[1m]' },
   },
 };
 const PRESET_MODEL_KEYS = { opus: 'ANTHROPIC_DEFAULT_OPUS_MODEL', sonnet: 'ANTHROPIC_DEFAULT_SONNET_MODEL', haiku: 'ANTHROPIC_DEFAULT_HAIKU_MODEL' };
@@ -1082,6 +1094,68 @@ async function addPreset(presetId, label, apiKey, { models } = {}) {
   env.ANTHROPIC_AUTH_TOKEN = key;
   const name = uniqueLabel(read(), String(label || '').trim().slice(0, 60) || p.label);
   return storeEndpoint(name, env);
+}
+
+// Existing preset accounts keep the models they were made with: those are in
+// the encrypted env. An account whose slot still holds a model the preset has
+// since replaced (PRESETS.<id>.upgrades) moves to the successor ONCE: the entry
+// remembers it (`upgraded`), so a model set by hand later is never touched
+// again. Tabs already running keep their settings file until their claude
+// restarts. Main calls this once per start; several windows may race, and they
+// write the same result.
+async function upgradePresetModels() {
+  const done = [];
+  for (const [id, a] of Object.entries(read().accounts)) {
+    if (!a || a.kind !== 'endpoint') continue;
+    const presetId = presetOf(a.baseUrl);
+    const ups = presetId && PRESETS[presetId].upgrades;
+    if (!ups) continue;
+    const seen = new Set(Array.isArray(a.upgraded) ? a.upgraded : []);
+    const slots = Object.entries(PRESET_MODEL_KEYS).filter(([m]) => a.models && ups[a.models[m]] && !seen.has(`${a.models[m]}>${ups[a.models[m]]}`));
+    if (!slots.length) continue;
+    let env;
+    try { env = await endpointEnv(id); } catch (e) { logger.warn(`accounts: model upgrade of ${id} skipped (${e.message})`); continue; }
+    const changes = [];
+    for (const [m, k] of slots) {
+      const from = a.models[m];
+      if (env[k] !== from) continue; // the env says otherwise: leave it
+      env[k] = ups[from];
+      changes.push({ m, from, to: ups[from] });
+    }
+    if (!changes.length) continue;
+    try {
+      await writeEndpointSecret(id, env);
+    } catch (e) {
+      logger.warn(`accounts: model upgrade of ${id} failed (${e.message})`); // never a value
+      continue;
+    }
+    envCache.delete(id);
+    update((d) => {
+      const cur = d.accounts[id];
+      if (!cur) return false;
+      const models = { ...cur.models };
+      for (const c of changes) models[c.m] = c.to;
+      const upgraded = [...new Set([...(Array.isArray(cur.upgraded) ? cur.upgraded : []), ...changes.map(c => `${c.from}>${c.to}`)])];
+      d.accounts[id] = { ...cur, models, upgraded };
+    });
+    logger.info(`accounts: ${id} ("${a.label}") models upgraded: ${changes.map(c => `${c.m} ${c.from} → ${c.to}`).join(', ')}`);
+    done.push(id);
+  }
+  return done;
+}
+
+// the encrypted env of an existing endpoint (Keychain item / DPAPI blob,
+// written to a tmp file and renamed so a crash never leaves half a blob)
+async function writeEndpointSecret(id, env) {
+  if (process.platform === 'darwin') {
+    await keychain.write(keychain.endpointService(id), Buffer.from(envText(env), 'utf8').toString('base64'));
+    return;
+  }
+  const blob = await encrypt(envText(env));
+  const target = endpointBlobPath(id);
+  const tmp = `${target}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, blob);
+  fs.renameSync(tmp, target);
 }
 
 // An endpoint's blob and its entry go; tabs running on it keep going (their
@@ -1341,19 +1415,31 @@ function fullWindows(rl, now = Date.now()) {
 // quota = the transcript error line's `quotaLimits` ({ status: 'rejected', resetsAt
 // (epoch s), rateLimitType: 'seven_day' }, seen live 2026-10-01): the most exact
 // signal, so it wins over the text and the statusLine windows
+// "… will reset at 2026-12-06 10:10:59" (z.ai) → epoch ms. The clock is China
+// Standard Time (UTC+8): z.ai's request ids carry the same clock (an id stamped
+// 20261203000654 came back at 16:06:54 UTC). Only a time in the future counts.
+function parseZaiReset(text, now = Date.now()) {
+  const m = /reset at (\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/i.exec(String(text || ''));
+  if (!m) return null;
+  const t = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 8, +m[5], +(m[6] || 0));
+  return Number.isFinite(t) && t > now ? t : null;
+}
+
 function classifyFailure(failure, feedRateLimits, transcriptText, now = Date.now(), quota = null) {
   const f = failure || {};
   const text = [f.message, transcriptText].filter(s => typeof s === 'string' && s).join('\n');
   const rateish = f.type === 'rate_limit' || /rate[ _-]?limit/i.test(text);
-  const byText = rateish && LIMIT_TEXT_RE.test(text) && !NOT_USAGE_RE.test(text);
+  const byZai = rateish && ZAI_LIMIT_RE.test(text);
+  const byText = rateish && (LIMIT_TEXT_RE.test(text) || byZai) && !NOT_USAGE_RE.test(text);
   const byQuota = Boolean(quota && quota.status === 'rejected' && !NOT_USAGE_RE.test(text));
   const full = fullWindows(feedRateLimits, now);
   if (!byText && !byQuota && !full.length) return { usageLimit: false, until: null, reason: null };
   const resets = full.map(w => w.resetsAt).filter(v => typeof v === 'number').map(v => v * 1000);
   const quotaUntil = byQuota && typeof quota.resetsAt === 'number' && quota.resetsAt * 1000 > now ? quota.resetsAt * 1000 : null;
-  const until = quotaUntil || (byText && parseReset(text, now)) || (resets.length ? Math.max(...resets) : null) || now + DEFAULT_BACKOFF_MS;
+  const until = quotaUntil || (byZai && parseZaiReset(text, now)) || (byText && parseReset(text, now)) || (resets.length ? Math.max(...resets) : null) || now + DEFAULT_BACKOFF_MS;
   const named = /hit your ([\w-]+(?: [\w-]+)?) limit/i.exec(text);
-  const reason = named ? `${named[1].toLowerCase()} limit` : (byText ? 'usage limit' : 'limit reached');
+  const zaiReason = byZai ? (/5[ -]?hour/i.test(text) ? '5-hour limit' : /weekly|monthly/i.test(text) ? 'weekly/monthly limit' : 'usage limit') : null;
+  const reason = named ? `${named[1].toLowerCase()} limit` : zaiReason || (byText ? 'usage limit' : 'limit reached');
   return { usageLimit: true, until, reason };
 }
 
@@ -1433,7 +1519,10 @@ module.exports = {
   blobPath,
   blobDir,
   parseReset,
+  parseZaiReset,
   classifyFailure,
+  upgradePresetModels,
+  PRESETS,
   lastApiErrorText,
   _normalize: normalize,
   _parseEndpointEnv: parseEndpointEnv,

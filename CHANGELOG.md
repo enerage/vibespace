@@ -4,6 +4,20 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
 
 ## [Unreleased]
 
+### Changed
+- **z.ai accounts use GLM-5.4** (z.ai's new main model, 2026-11-23, with vision).
+  New z.ai accounts get it as the main model; an existing account still on
+  the old default GLM-5.3 moves to GLM-5.4 once, when a window starts on this
+  version. A model you set yourself is never changed. GLM-5.3 Flash stays the
+  fast model (2026-12-02).
+
+### Fixed
+- **A z.ai weekly/monthly or 5-hour quota now counts as "out of usage".**
+  z.ai's own message ("Weekly/Monthly Limit Exhausted. Your limit will reset
+  at 2026-12-06 10:10:59") wasn't recognized, so the account never showed as
+  out, its reset time wasn't shown and new agents could still start on it.
+  The reset is read in z.ai's time zone (UTC+8) (2026-12-02).
+
 ### Added
 - **Rename open agent tabs by command.** `node scripts/queue-agent.cjs --repo
   <repo> --rename "<current name>" --to "<new name>"` renames the one tab with
