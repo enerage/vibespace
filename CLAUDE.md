@@ -397,6 +397,15 @@ Key facts encoded in `main/sessions.cjs`:
   (board summaries now carry `sessionId` + `background`), so it lists only
   claude/feed tabs of an OPEN window. Claude's own ListAgents names
   ("placementflow-9a") are not mapped: use the session id.
+  **Launches are Claude-only** (2026-12-12): item `provider` = 'claude'
+  (default) | 'any' (`--allow-glm`). `tick` asks `w.claudeAccount()` (index.cjs:
+  `accounts.pick(null, now, { family: 'anthropic' })`) BEFORE claiming; null =
+  leave the file, warn once an hour ("… waits: no Claude account has room").
+  The renderer gets `{ account, family: 'anthropic' }`, and `createTab` passes
+  that family to `resolveAccount` for a fresh tab, so even an account that ran
+  out in between resolves to a Claude one, never to the GLM pick. Why: a
+  weekly scheduled launch opened on GLM while the login was out and ran there
+  for a week.
 - **Agent board** (0.6.19, `renderer/workspace/ui/board.js`, ▦ or Ctrl+Shift+B):
   - It is an overlay inside `#term-hosts`, so xterms are never disposed or refit
     when it opens or closes.

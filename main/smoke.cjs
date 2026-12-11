@@ -2166,7 +2166,10 @@ async function runSmoke(hooks = {}) {
       U.ensureDir(d);
       const f = path.join(d, `smoke-${process.pid}.json`);
       fs.writeFileSync(f, JSON.stringify({ id: 'x', repo, name: 'smoke', prompt: 'hello there', notBefore: 0, addedAt: Date.now() }));
-      lq.tick(() => [{ wsId: 'smoke-lq', repoPath: repo, send: (it) => sent.push(it) }]);
+      // Claude-only (default): no Claude account with room → it waits, file kept
+      lq.tick(() => [{ wsId: 'smoke-lq-wait', repoPath: repo, send: (it) => sent.push(it), claudeAccount: () => null }]);
+      const waited = sent.length === 0 && fs.existsSync(f);
+      lq.tick(() => [{ wsId: 'smoke-lq', repoPath: repo, send: (it) => sent.push(it), claudeAccount: () => 'login' }]);
       // a rename request (queue-agent.cjs --rename): goes out at once, even right after a launch
       const renamed = [];
       const f2 = path.join(d, `smoke-${process.pid}-r.json`);
@@ -2188,6 +2191,8 @@ async function runSmoke(hooks = {}) {
         expired: r.expired.length === 1 && r.expired[0].name === 'old',
         noPrompt: lq.parseItem({ repo, name: 'n' }) === null,
         delivered: sent.length === 1 && sent[0].name === 'smoke' && sent[0].prompt === 'hello there',
+        claudeOnly: waited && sent[0].account === 'login' && sent[0].family === 'anthropic'
+          && lq.parseItem({ repo, name: 'n', prompt: 'p' }).provider === 'claude' && lq.parseItem({ repo, name: 'n', prompt: 'p', provider: 'any' }).provider === 'any',
         claimed: !fs.existsSync(f) && !fs.readdirSync(d).some(n => n.startsWith(`smoke-${process.pid}`)),
       };
       try { fs.rmSync(f, { force: true }); fs.rmSync(f2, { force: true }); } catch {}

@@ -1471,7 +1471,7 @@ export function createTab({ name = 'agent', cwd = repoPath, claude = false, resu
     // older "move all" overrides it), its saved account, or the pick.
     if (attachBuffer !== null) tab.account = account || 'login';
     else if (resumeId) tab.account = resolveAccount(account, accountAt, family || familyOf(account));
-    else tab.account = resolveAccount(account, accountAt);
+    else tab.account = resolveAccount(account, accountAt, family); // family: set only by a Claude-only queued launch
     // when this tab's account was chosen: a newer "move all" outranks it
     tab.accountAt = attachBuffer !== null || tab.account === account ? (accountAt || 0) : Date.now();
     // draft = something typed since the last Enter may sit in the prompt. A
@@ -2288,11 +2288,13 @@ function netResume(ids) {
 // are dropped. activate: false opens it without taking over the screen.
 // exact: keep a given name as it is unless a tab already has it (a queued
 // "PF · 05 brief" must not become "PF · 05 brief-1").
-export function newAgentWithTask(name, task, { activate = true, exact = false } = {}) {
+// account/family: the launch queue's Claude-only start (family 'anthropic'
+// keeps resolveAccount from ever falling back to an API endpoint)
+export function newAgentWithTask(name, task, { activate = true, exact = false, account = null, family = null } = {}) {
   const clean = String(task || '').replace(/["$`\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
   const taken = [...tabs.values()].some(t => t.name === name);
   const tabName = exact && !taken ? name : nextName(name);
-  return createTab({ name: tabName, cwd: repoPath, claude: true, prompt: clean || null, activate });
+  return createTab({ name: tabName, cwd: repoPath, claude: true, prompt: clean || null, activate, account, accountAt: account ? Date.now() : 0, family });
 }
 
 // board quick reply: the same path as typing — term.paste (bracketed when the

@@ -17,6 +17,10 @@
 // session's name follows when the agent is idle). A miss is logged as
 // "launch queue: rename … skipped: <why>" in the window's log.
 //
+// Launches are CLAUDE ONLY by default: while no Claude account has room the
+// request waits (log: "launch queue: … waits"), it never starts on the z.ai
+// GLM fallback. --allow-glm lets it start on an API endpoint account too.
+//
 // --close closes the ONE open tab with exactly that name (or whose claude
 // session id starts with the given 8+ characters), like clicking its ✕: the
 // conversation stays saved and can be resumed. A busy agent (working, waiting
@@ -130,6 +134,7 @@ const item = closing
     repo,
     name: typeof a.name === 'string' ? a.name : 'agent',
     prompt: a.prompt.trim(),
+    provider: a['allow-glm'] ? 'any' : 'claude',
     notBefore,
     addedAt: Date.now(),
   };

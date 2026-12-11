@@ -46,7 +46,12 @@ function parseItem(j) {
   const name = typeof j.name === 'string' ? j.name.trim().slice(0, 80) : '';
   const prompt = typeof j.prompt === 'string' ? j.prompt.trim().slice(0, 4000) : '';
   if (!repo || !prompt) return null;
-  return { kind: 'launch', repo, name: name || 'agent', prompt, ...when };
+  // 'claude' (default): only ever starts on a Claude account; 'any' may also
+  // land on an API endpoint (z.ai GLM). 2026-12-12: a weekly scheduled launch
+  // fired while the Claude login was out, ran on GLM for a week, and died on
+  // GLM's own weekly limit. The owner: never again.
+  const provider = j.provider === 'any' ? 'any' : 'claude';
+  return { kind: 'launch', repo, name: name || 'agent', prompt, provider, ...when };
 }
 
 // which of these requests (with their file names) a window on `repoPath` should
@@ -94,7 +99,8 @@ function claim(file) {
 const lastLaunch = new Map(); // wsId -> ms
 let timer = null;
 
-// windows: () => [{ wsId, repoPath, send(item), rename(item), close(item) }]
+// windows: () => [{ wsId, repoPath, send(item), rename(item), close(item), claudeAccount() }]
+const waitLogged = new Map(); // request file -> ms of the last "waiting" line
 function tick(windows) {
   const items = readAll();
   if (!items.length) return;
@@ -119,10 +125,25 @@ function tick(windows) {
     const due = all.filter(x => x.kind !== 'rename' && x.kind !== 'close');
     if (!due.length || now - (lastLaunch.get(w.wsId) || 0) < GAP_MS) continue;
     const it = due[0];
+    // Claude-only (the default): wait while no Claude account has room. The
+    // request stays queued (and expires a day after it was due, logged), it is
+    // never started on the GLM fallback.
+    let account = null;
+    if (it.provider !== 'any') {
+      try { account = w.claudeAccount ? w.claudeAccount() : null; } catch { account = null; }
+      if (!account) {
+        if (now - (waitLogged.get(it.file) || 0) > 60 * 60 * 1000) {
+          waitLogged.set(it.file, now);
+          logger.warn(`launch queue: "${it.name}" waits: no Claude account has room (Claude only, never GLM; it drops a day after it was due)`);
+        }
+        continue;
+      }
+    }
     if (!claim(it.file)) continue; // another window took it
+    waitLogged.delete(it.file);
     lastLaunch.set(w.wsId, now);
-    logger.info(`launch queue: opening "${it.name}" in ws=${w.wsId} (${it.prompt.length} chars)`);
-    try { w.send({ name: it.name, prompt: it.prompt }); } catch (e) { logger.warn('launch queue: ' + e.message); }
+    logger.info(`launch queue: opening "${it.name}" in ws=${w.wsId} on ${account || 'the default account'} (${it.prompt.length} chars)`);
+    try { w.send({ name: it.name, prompt: it.prompt, account, family: account ? 'anthropic' : null }); } catch (e) { logger.warn('launch queue: ' + e.message); }
   }
 }
 

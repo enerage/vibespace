@@ -479,7 +479,7 @@ async function main() {
   // launch queue (main/launchqueue.cjs, scripts/queue-agent.cjs): a new agent
   // with a first prompt, opened in the background so it doesn't take the screen
   vs.onAgentsLaunch((item) => {
-    if (item && item.prompt) terms.newAgentWithTask(item.name || 'agent', item.prompt, { activate: false, exact: Boolean(item.name) });
+    if (item && item.prompt) terms.newAgentWithTask(item.name || 'agent', item.prompt, { activate: false, exact: Boolean(item.name), account: item.account || null, family: item.family || null });
   });
   // scripts/queue-agent.cjs --rename "<tab>" --to "<new>": like a rename you typed
   vs.onAgentsRename((item) => {

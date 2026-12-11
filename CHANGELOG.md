@@ -5,6 +5,13 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
 ## [Unreleased]
 
 ### Fixed
+- **Queued agents never start on z.ai GLM by surprise.** An agent opened by
+  the launch queue (`scripts/queue-agent.cjs`, scheduled tasks) only starts on
+  a Claude account. While none has room it waits in the queue (logged as
+  "launch queue: … waits", dropped a day after it was due) instead of falling
+  back to GLM. `--allow-glm` lets a request use an API endpoint account too.
+  Seen: a weekly scheduled launch fired while the Claude login was out, ran on
+  GLM all week and died on GLM's weekly limit (2026-12-12).
 - **"Get a token" no longer makes a key for the wrong account.** It opened
   claude's sign-in in your normal browser, which is already signed in to your
   main claude.ai account, so the "second account" key quietly belonged to the

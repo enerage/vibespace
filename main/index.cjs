@@ -1612,6 +1612,8 @@ function initIpc() {
         send: (item) => win.webContents.send('agents:launch', item),
         rename: (item) => win.webContents.send('agents:rename', item),
         close: (item) => win.webContents.send('agents:close', item),
+        // queued launches are Claude-only: the Claude account with room, or null
+        claudeAccount: () => accounts.pick(null, Date.now(), { family: 'anthropic' }),
       };
     }).filter(Boolean));
   }
