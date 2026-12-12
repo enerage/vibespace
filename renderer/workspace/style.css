@@ -861,6 +861,7 @@ body.dragging #split-v, body.dragging #split-h { background: color-mix(in srgb, 
 }
 .acct-pill.switching { color: var(--yellow); background: color-mix(in srgb, var(--yellow) 14%, transparent); font-style: italic; }
 /* its conversation belongs to another provider than its account */
+.acct-pill.endpoint { color: var(--yellow); background: color-mix(in srgb, var(--yellow) 18%, transparent); font-weight: 600; }
 .acct-pill.wrong { color: var(--danger); background: color-mix(in srgb, var(--danger) 16%, transparent); font-weight: 600; }
 /* the tab's chosen/switched model (--model); plain dim text, no chip */
 .model-tag { flex: none; font-size: 10.5px; line-height: 15px; color: var(--dim); white-space: nowrap; }

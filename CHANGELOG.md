@@ -12,6 +12,13 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
   back to GLM. `--allow-glm` lets a request use an API endpoint account too.
   Seen: a weekly scheduled launch fired while the Claude login was out, ran on
   GLM all week and died on GLM's weekly limit (2026-12-12).
+- **New agents never fall back to an API account (z.ai GLM) by themselves.**
+  When every Claude account is out of usage, a new agent still starts on
+  Claude (and says it's out) instead of silently using the z.ai key, which may
+  be shared with other things (here: a live product). An API account is used
+  when you pick it ("New agent on …"), or on a PC with no Claude account at
+  all. A tab running on an API account now shows a yellow ⚠ account pill
+  (2026-12-12).
 - **"Get a token" no longer makes a key for the wrong account.** It opened
   claude's sign-in in your normal browser, which is already signed in to your
   main claude.ai account, so the "second account" key quietly belonged to the

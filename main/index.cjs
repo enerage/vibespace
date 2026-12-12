@@ -257,7 +257,7 @@ function applyTermAccount(termId, wsId, id, env) {
 // only applies when none arrived while the env was being decrypted.
 function defaultTermAccount(termId, wsId) {
   if (termAccount.has(termId)) return;
-  const pick = accounts.pick();
+  const pick = accounts.defaultPick(); // an endpoint only when no Claude account exists here
   if (!pick || accounts.kindOf(pick) !== 'endpoint') return;
   accounts.forTerm(pick).then((r) => {
     if (termAccount.has(termId) || !ptyhost.alive(termId)) return;

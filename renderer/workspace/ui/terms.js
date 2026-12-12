@@ -1949,9 +1949,14 @@ function acctChip(tab) {
       : `On ${name}. Moves to ${toName} after its next finished turn, while the prompt is empty. Right-click → Continue on ${toName} moves it now.`;
     return p;
   }
-  const c = el('span', 'acct-pill', name.length > 10 ? name.slice(0, 9) + '…' : name);
+  // an API endpoint (z.ai GLM…) is never picked automatically; when a tab runs
+  // on one it says so loudly: that key's limit is shared with whatever else
+  // uses it (the owner's live product, 2026-12-12)
+  const endpoint = Boolean(a && a.kind === 'endpoint');
+  const short = name.length > 10 ? name.slice(0, 9) + '…' : name;
+  const c = el('span', 'acct-pill' + (endpoint ? ' endpoint' : ''), endpoint ? '⚠ ' + short : short);
   c.title = `Account: ${name}` + (a && a.kind === 'token' ? ' — token: no phone control, no claude.ai connectors (Sheets, Docs, Chrome)'
-    : a && a.kind === 'endpoint' ? ` — ${a.host || 'API endpoint'}; no phone control, no claude.ai connectors` : '');
+    : endpoint ? ` — API endpoint ${a.host || ''}: this agent is NOT on Claude. It uses that API key, whose usage limit is shared with everything else using the same key. No phone control, no claude.ai connectors.` : '');
   return c;
 }
 

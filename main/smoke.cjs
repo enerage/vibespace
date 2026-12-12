@@ -2656,7 +2656,8 @@ async function runSmoke(hooks = {}) {
       st.onlyExtends = acc.markExhausted('login', t0 + 60e3, 'shorter') === false && acc.state().accounts[0].exhaustedUntil === t0 + 3600e3;
       st.expiry = acc.pick(null, t0 + 2 * 3600e3) === 'login' && acc.state(t0 + 2 * 3600e3).accounts[0].exhaustedUntil === null;
       acc.markExhausted(id2, t0 + 7200e3, 'session limit');
-      st.allOut = acc.pick() === null && acc.state().pick === null;
+      // every account out: nothing has room, but a new agent's default stays a Claude account
+      st.allOut = acc.pick() === null && acc.state().pick !== null && acc.familyOf(acc.state().pick) === 'anthropic';
       acc.clear(id2);
       st.cleared = acc.pick() === id2;
       acc.clear('login');
@@ -2884,6 +2885,17 @@ async function runSmoke(hooks = {}) {
         })();
         pa.noKey = !JSON.stringify(acc.state()).includes(zKey) && !JSON.stringify([a1, a2]).includes(zKey)
           && !fs.readFileSync(files.accounts, 'utf8').includes(zKey) && !fs.readFileSync(files.endpoints, 'utf8').includes(zKey) && !logNow.includes(zKey);
+        // a new agent's default is never the endpoint while a Claude account is
+        // here, even with every Claude account out of usage (2026-12-12)
+        {
+          const claudeIds = acc.state().accounts.filter(x => x.family === 'anthropic').map(x => x.id);
+          for (const cid of claudeIds) acc.markExhausted(cid, Date.now() + 3600e3, 'weekly limit');
+          const st2 = acc.state();
+          const claudeHere = st2.accounts.some(x => x.family === 'anthropic' && x.exhaustedUntil);
+          const dp = acc.defaultPick();
+          pa.noGlmDefault = !a1.ok || (claudeHere ? acc.familyOf(dp) === 'anthropic' && st2.pick === dp : true);
+          for (const cid of claudeIds) acc.clear(cid);
+        }
         if (a1.ok) acc.remove(a1.id);
         if (a2.ok) acc.remove(a2.id);
         pa.removed = !(a1.ok && acc.has(a1.id)) && !(a2.ok && acc.has(a2.id));
@@ -2908,7 +2920,9 @@ async function runSmoke(hooks = {}) {
         const loginRow = sNo.accounts.find(a => a.id === 'login');
         fp.notLoggedIn = loginRow.available === false && loginRow.note === 'not logged in' && acc.pick() === tokId;
         acc.markExhausted(tokId, Date.now() + 3600e3, 'weekly limit');
-        fp.friendCase = acc.pick() === epId && acc.state().pick === epId;
+        // the only Claude account is out: the raw pick would be the endpoint, but a
+        // new agent's default stays on Claude (never an endpoint by automatic choice)
+        fp.friendCase = acc.pick() === epId && acc.state().pick === tokId;
         let refused = false;
         try { acc.switchAll('login'); } catch { refused = true; }
         fp.switchAllRefused = refused;

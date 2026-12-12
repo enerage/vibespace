@@ -406,6 +406,14 @@ Key facts encoded in `main/sessions.cjs`:
   out in between resolves to a Claude one, never to the GLM pick. Why: a
   weekly scheduled launch opened on GLM while the login was out and ran there
   for a week.
+  **No automatic GLM at all** (2026-12-12): `accounts.defaultPick` is now
+  `state().pick` (a fresh tab's `resolveAccount` fallback) and the plain-shell
+  default (`defaultTermAccount`): Claude with room → best Claude even if out →
+  only with NO Claude account present (`present`: logged in / blob exists) the
+  raw `pick()`. The owner's z.ai key is shared with his production app, so an
+  agent on it degrades the product. `pick()` itself is unchanged (the limit
+  switch passes a family anyway). Endpoint tabs get the `.acct-pill.endpoint`
+  "⚠ <label>" pill.
 - **Agent board** (0.6.19, `renderer/workspace/ui/board.js`, ▦ or Ctrl+Shift+B):
   - It is an overlay inside `#term-hosts`, so xterms are never disposed or refit
     when it opens or closes.

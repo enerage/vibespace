@@ -470,6 +470,28 @@ function pick(excludeId = null, now = Date.now(), { family = null } = {}) {
   return null;
 }
 
+// The account a NEW agent starts on when nobody chose one (2026-12-12): a
+// Claude account with room; with every Claude account out, still the best
+// Claude one (the agent then says it is out). Never an API endpoint by
+// automatic choice: the owner's z.ai key is shared with his live product, and
+// a scheduled agent that fell back onto it for a week exhausted that key. An
+// endpoint is the default only on a PC with no Claude account at all (the
+// z.ai-only friend), or when picked by hand ("New agent on …").
+function present(d, id) {
+  if (!d.accounts[id]) return false;
+  if (id === LOGIN) return loggedIn();
+  if (process.platform === 'darwin') return keychain.exists(serviceIn(d, id), keychain.ACCOUNT);
+  return fs.existsSync(blobIn(d, id));
+}
+function defaultPick(now = Date.now()) {
+  const withRoom = pick(null, now, { family: 'anthropic' });
+  if (withRoom) return withRoom;
+  const d = read();
+  const order = readAuto() ? rankRows(rankInputs(d, now), now).ranked : d.order;
+  const claude = order.find(id => familyIn(d, id) === 'anthropic' && present(d, id));
+  return claude || pick(null, now);
+}
+
 function state(now = Date.now()) {
   const d = read();
   const auto = readAuto();
@@ -511,7 +533,7 @@ function state(now = Date.now()) {
   // (manual order when off); nextChangeAt: ms when a reset may reorder it
   return {
     accounts,
-    pick: pick(null, now),
+    pick: defaultPick(now), // a new agent's account: never an endpoint by automatic choice
     switchAll: auto ? null : readSwitch(now),
     auto,
     ranked: auto ? r.ranked : [...d.order],
@@ -1528,6 +1550,7 @@ module.exports = {
   blobDir,
   parseReset,
   parseZaiReset,
+  defaultPick,
   classifyFailure,
   upgradePresetModels,
   PRESETS,
