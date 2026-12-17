@@ -5,6 +5,14 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
 ## [Unreleased]
 
 ### Fixed
+- **Picking "Default" in a z.ai tab no longer changes the model of your
+  Claude tabs.** Claude Code saves every /model pick as the default for new
+  sessions, for ALL tabs. VibeSpace already undid that when a z.ai tab
+  switched model, but choosing "Default" (or typing `/model opus`) while the
+  tab was already on that model gave no switch signal, so the change stayed
+  and the next Claude tab could start on another model. Now VibeSpace also
+  checks which tab ran /model at that moment (from the tab's conversation
+  file) and undoes the change when only a z.ai tab did.
 - **The usage chip no longer jumps back to an old number** (it showed 87 %,
   then 57 %, then 87 % again). An agent that had been idle for hours kept
   reporting the usage it last saw, and that overwrote the current value. Now

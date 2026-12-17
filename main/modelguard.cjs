@@ -21,14 +21,18 @@
 //      the endpoint picker rows carry them, accounts.endpointTabSettings) and
 //      that tab posted to the feed within WINDOW_MS (claude re-runs the
 //      statusLine ~0.3 s after a pick, even one that keeps the model).
+//   3. only that tab RAN /model at that moment: its transcript has a
+//      `<command-name>/model` line within COMMAND_SLACK_MS of the change, and
+//      no Claude tab here has one. This covers "Default" (or `/model opus`)
+//      picked while the endpoint tab is ALREADY on that model: claude then
+//      removes the key / saves an alias with no switch signal, a value a Claude
+//      tab could write too (the gap until 2026-12-18). Checked once, when the
+//      change's window ends, and only for transcripts written in the window.
 // Never when a Claude tab here switched model in the same window, and never on
 // a machine with no Claude account (no /login, no token account: z.ai only),
 // where a GLM pick as the default is what the user expects. A change
 // nobody here explains is kept (and becomes the new remembered value).
-// Known gap: picking "Default" (or typing `/model opus`) while the endpoint
-// tab is ALREADY on that model saves an alias / removes the key with no
-// switch, and that value is something a Claude tab could write too, so it is
-// kept. The tab keeps its own model across restarts through the renderer's
+// The tab keeps its own model across restarts through the renderer's
 // per-tab model (terms.js followModel → --model), not through this file.
 // Log: `model guard:`.
 const fs = require('node:fs');
@@ -38,6 +42,10 @@ const logger = require('./logger.cjs');
 
 const WINDOW_MS = 5000;
 const POLL_MS = 2000;
+// a transcript's /model line vs the moment we saw the file change: claude
+// writes both within ms, our watcher can lag up to POLL_MS
+const COMMAND_SLACK_MS = 8000;
+const TAIL_BYTES = 64 * 1024;
 
 // ---------- pure ----------
 const CLAUDE_ALIAS_RE = /^(default|best|opus|sonnet|haiku|fable|opusplan)(\[1m\])?$/i;
@@ -60,13 +68,32 @@ function resolveFor(value, models) {
 const isEndpointModel = (value, models) => typeof value === 'string' && !isClaudeName(value)
   && Object.values(models || {}).some(m => m && bare(m) === bare(value));
 
+// the times (ms) of main-thread `/model` commands in a transcript tail
+// (the first, possibly cut, line is skipped by the JSON parse)
+function modelCommandTimes(text) {
+  const out = [];
+  for (const line of String(text || '').split('\n')) {
+    if (!line.includes('command-name>/model<')) continue;
+    let j;
+    try { j = JSON.parse(line); } catch { continue; }
+    if (!j || j.type !== 'user' || j.isSidechain) continue;
+    const c = j.message && j.message.content;
+    if (typeof c !== 'string' || !/^\s*<command-name>\/model<\/command-name>/.test(c)) continue;
+    const at = Date.parse(j.timestamp);
+    if (Number.isFinite(at)) out.push(at);
+  }
+  return out;
+}
+
 // { prev, next, at } = the saved `model` before/after (undefined = no key) and
 // when the change was seen; signals = [{ termId, at, endpoint, models, kind:
-// 'switch'|'activity', to?, requested? }] → { restore, termId?, why }
+// 'switch'|'activity', to?, requested? }]; commands = [{ termId, endpoint, at }]
+// (/model lines in this process's tabs' transcripts, null = not looked yet)
+// → { restore, termId?, why }
 // claudeAccount false = no Claude login/token on this machine (z.ai only):
 // no Claude tab to protect, and a GLM pick as the default is what that user
 // expects.
-function decide({ prev, next, at, signals = [], claudeAccount = true }) {
+function decide({ prev, next, at, signals = [], commands = null, claudeAccount = true }) {
   if (same(prev, next)) return { restore: false, why: 'unchanged' };
   if (!claudeAccount) return { restore: false, why: 'no Claude account on this machine' };
   const near = signals.filter(s => s && Math.abs(s.at - at) <= WINDOW_MS);
@@ -82,6 +109,11 @@ function decide({ prev, next, at, signals = [], claudeAccount = true }) {
   if (typeof next === 'string' && !isClaudeName(next)) {
     const s = near.find(x => x.endpoint && isEndpointModel(next, x.models));
     if (s) return { restore: true, termId: s.termId, why: 'the saved value is its endpoint model' };
+  }
+  if (Array.isArray(commands)) {
+    const ran = commands.filter(c => c && Math.abs(c.at - at) <= COMMAND_SLACK_MS);
+    const epRan = ran.filter(c => c.endpoint);
+    if (epRan.length && !ran.some(c => !c.endpoint)) return { restore: true, termId: epRan[0].termId, why: 'only it ran /model at that moment' };
   }
   return { restore: false, why: 'not attributable to an endpoint tab here' };
 }
@@ -185,6 +217,7 @@ function patchModel(text, value) {
 let file = null;
 let termInfo = () => null; // termId -> { endpoint, models } (index.cjs)
 let hasClaude = () => true; // this machine has a Claude login/token account (index.cjs: accounts.hasClaudeAccount)
+let transcripts = () => []; // [{ termId, endpoint, file }] of this process's claude tabs (index.cjs)
 let known = undefined; // the remembered `model` (undefined = no key)
 let started = false;
 let pending = null; // { prev, next, at }
@@ -211,6 +244,7 @@ function readModel() {
 function start(opts = {}) {
   if (typeof opts.termInfo === 'function') termInfo = opts.termInfo;
   if (typeof opts.hasClaude === 'function') hasClaude = opts.hasClaude;
+  if (typeof opts.transcripts === 'function') transcripts = opts.transcripts;
   if (started) return;
   started = true;
   file = opts.file || settingsFile();
@@ -282,11 +316,34 @@ function claudeAccountNow() {
   try { return hasClaude() !== false; } catch { return true; }
 }
 
+// /model lines of this process's tabs whose transcript was written around `at`
+function gatherCommands(at) {
+  const out = [];
+  let list = [];
+  try { list = transcripts() || []; } catch {}
+  for (const t of list) {
+    if (!t || !t.file) continue;
+    let fd = null;
+    try {
+      const st = fs.statSync(t.file);
+      if (st.mtimeMs < at - COMMAND_SLACK_MS) continue;
+      const len = Math.min(st.size, TAIL_BYTES);
+      const buf = Buffer.alloc(len);
+      fd = fs.openSync(t.file, 'r');
+      fs.readSync(fd, buf, 0, len, st.size - len);
+      for (const ms of modelCommandTimes(buf.toString('utf8'))) out.push({ termId: t.termId, endpoint: Boolean(t.endpoint), at: ms });
+    } catch {} finally { if (fd !== null) try { fs.closeSync(fd); } catch {} }
+  }
+  return out;
+}
+
 function evaluate() {
   if (!pending) return;
-  const d = decide({ ...pending, signals });
-  if (d.restore) { restore(d); return; }
+  let d = decide({ ...pending, signals });
   const age = Date.now() - pending.at;
+  // the transcripts only once, when the window ends (claude has written by then)
+  if (!d.restore && age > WINDOW_MS && pending.claudeAccount !== false) d = decide({ ...pending, signals, commands: gatherCommands(pending.at) });
+  if (d.restore) { restore(d); return; }
   if (age > WINDOW_MS) {
     logger.info(`model guard: kept model ${show(pending.next)} (was ${show(pending.prev)}): ${d.why}`);
     known = pending.next;
@@ -344,5 +401,7 @@ module.exports = {
   patchModel,
   resolveFor,
   isClaudeName,
+  modelCommandTimes,
   WINDOW_MS,
+  COMMAND_SLACK_MS,
 };

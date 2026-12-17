@@ -1833,11 +1833,29 @@ async function runSmoke(hooks = {}) {
       claudeIdNeverEndpoint: d('opus[1m]', 'claude-opus-5-5', [ep('activity')]).restore === false && mg.isClaudeName('fable[1m]') && !mg.isClaudeName('glm-5.3'),
       resolve: mg.resolveFor('fable', M) === 'glm-5.3' && mg.resolveFor('haiku[1m]', M) === 'glm-5.3-flash' && mg.resolveFor(undefined, M) === null,
       // z.ai-only machine (no /login, no token account): a GLM pick is meant to be the default
+      // "Default" / an alias picked while already on that model: no switch, only the endpoint tab's /model line
+      defaultNoSwitchRan: mg.decide({ prev: 'opus[1m]', next: undefined, at: t0, signals: [ep('activity')], commands: [{ termId: 'z1', endpoint: true, at: t0 - 400 }] }).restore === true
+        && mg.decide({ prev: 'opus[1m]', next: 'opus', at: t0, commands: [{ termId: 'z1', endpoint: true, at: t0 + 1500 }] }).restore === true,
+      defaultNoSwitchNotLooked: d('opus[1m]', undefined, [ep('activity')]).restore === false,
+      claudeAlsoRan: mg.decide({ prev: 'opus[1m]', next: undefined, at: t0, commands: [{ termId: 'z1', endpoint: true, at: t0 }, { termId: 'c1', endpoint: false, at: t0 + 100 }] }).restore === false,
+      commandTooOld: mg.decide({ prev: 'opus[1m]', next: undefined, at: t0, commands: [{ termId: 'z1', endpoint: true, at: t0 - mg.COMMAND_SLACK_MS - 1 }] }).restore === false,
+      commandLines: (() => {
+        const ts = new Date(t0).toISOString();
+        const tail = 'cut line}\n' + [
+          { type: 'user', isSidechain: false, timestamp: ts, message: { role: 'user', content: '<command-name>/model</command-name>\n            <command-message>model</command-message>\n            <command-args></command-args>' } },
+          { type: 'user', isSidechain: false, timestamp: ts, message: { role: 'user', content: '<local-command-stdout>Set model to `Opus 5.5` and saved as your default for new sessions</local-command-stdout>' } },
+          { type: 'user', isSidechain: true, timestamp: ts, message: { role: 'user', content: '<command-name>/model</command-name>' } },
+          { type: 'user', isSidechain: false, timestamp: ts, message: { role: 'user', content: 'please run <command-name>/model</command-name> later' } },
+        ].map(x => JSON.stringify(x)).join('\n');
+        const got = mg.modelCommandTimes(tail);
+        return got.length === 1 && got[0] === t0;
+      })(),
       noClaudeAccount: mg.decide({ prev: 'opus[1m]', next: 'glm-5.3-flash[1m]', at: t0, claudeAccount: false, signals: [ep('switch', { to: 'glm-5.3-flash[1m]' })] }).restore === false
         && mg.decide({ prev: 'opus[1m]', next: 'glm-5.3[1m]', at: t0, claudeAccount: false, signals: [ep('activity')] }).restore === false
+        && mg.decide({ prev: 'opus[1m]', next: undefined, at: t0, claudeAccount: false, commands: [{ termId: 'z1', endpoint: true, at: t0 }] }).restore === false
         && typeof acc.hasClaudeAccount() === 'boolean',
     };
-    check('model guard: undoes a global model saved by an endpoint tab (its switch / its GLM id), never a Claude tab\'s', Object.values(g).every(Boolean), JSON.stringify(g));
+    check('model guard: undoes a global model saved by an endpoint tab (its switch / its GLM id / only it ran /model), never a Claude tab\'s', Object.values(g).every(Boolean), JSON.stringify(g));
 
     const src = '{\n  "env": { "model": "keep" },\n  "model": "glm-5.3[1m]",\n  "theme": "dark"\n}\n';
     const crlf = '{\r\n\t"a": 1,\r\n\t"model": "sonnet"\r\n}\r\n';

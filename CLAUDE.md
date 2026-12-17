@@ -1141,8 +1141,13 @@ Key facts encoded in `main/sessions.cjs`:
   - **The guard stays out** if a Claude tab switched at the same moment, and on
     machines with no Claude account (a z.ai-only PC keeps its pick as the
     default). It rewrites only the `model` member and logs `model guard:`.
-    Known gap: "Default" picked while already on that model deletes the key
-    with no switch signal.
+    **"Default" picked while already on that model** deletes the key (or
+    `/model opus` saves an alias) with no switch signal: since 2026-12-18 the
+    guard reads the tabs' transcripts when the 5 s window ends. Every `/model`
+    is a main-thread user line `<command-name>/model</command-name>…` with a
+    timestamp (+ a `<local-command-stdout>Set model to … and saved as your
+    default` / `Kept model as …` line). Only an endpoint tab with such a line
+    within 8 s, and no Claude tab of this process, means restore.
   - **Clean picker:** claude's `modelPicker` setting (`replaceBuiltInOptions`)
     works from a `--settings` file, plus `ANTHROPIC_DEFAULT_*_MODEL_NAME` /
     `_DESCRIPTION`, built at tab-settings-write time, so existing accounts get

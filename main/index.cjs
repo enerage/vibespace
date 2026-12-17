@@ -229,6 +229,19 @@ function modelGuardTermInfo(termId) {
   const endpoint = fam.startsWith('endpoint');
   return { endpoint, models: endpoint ? accounts.endpointModels(termAccount.get(termId)) : null };
 }
+// every claude tab of this process with its transcript: the guard looks for
+// who ran /model when a change has no switch signal
+function modelGuardTranscripts() {
+  const out = [];
+  for (const [wsId, st] of rendererState) {
+    for (const t of (st && st.terminals) || []) {
+      if (!t || !t.termId || !t.isClaude) continue;
+      const file = transcriptOf(wsId, t.termId, claudefeed.stateOf(t.termId));
+      if (file) out.push({ termId: t.termId, endpoint: (termFamily.get(t.termId) || '').startsWith('endpoint'), file });
+    }
+  }
+  return out;
+}
 
 // What the tab's `claude` wrapper reads at its next launch: the account file
 // and, for an API endpoint, the tab's own claude settings (hooks + env).
@@ -237,7 +250,7 @@ function applyTermAccount(termId, wsId, id, env) {
     // endpoint tabs also carry PostModelSwitch: a /model pick there must not
     // change the user's global default (modelguard.cjs undoes claude's save)
     ptyhost.writeEndpointSettings(termId, wsId || null, wsId ? ensureHookSettings(wsId) : null, env, { hooks: claudefeed.modelSwitchHooks() });
-    modelguard.start({ termInfo: modelGuardTermInfo, hasClaude: accounts.hasClaudeAccount });
+    modelguard.start({ termInfo: modelGuardTermInfo, hasClaude: accounts.hasClaudeAccount, transcripts: modelGuardTranscripts });
   }
   else ptyhost.clearEndpointSettings(termId, wsId || null);
   ptyhost.setAccount(termId, id, wsId || null);

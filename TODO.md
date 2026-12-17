@@ -49,7 +49,7 @@ must check these before merging (details in the branch summary / CLAUDE.md):
 - [ ] Phase 2: Send to cloud on Mac (`cloud-send.sh`, `script -q /dev/null` for the TTY).
 - [ ] Phase 2: Finder "Open with VibeSpace" (Quick Action / `open-file`).
 - [ ] Real-install checks of the updater: Mac /Applications swap + relaunch + TCC re-prompts; Windows silent install into a per-machine dir (UAC).
-- [ ] Model guard gap: "Default" picked in a z.ai tab while already on that model deletes the global `model` key (no switch signal).
+- [x] Model guard gap: "Default" picked in a z.ai tab while already on that model deletes the global `model` key (no switch signal). Fixed 2026-12-18: the transcripts' `/model` lines decide. Not yet seen with a real z.ai tab.
 - [ ] Later: $99 Developer ID + notarization if the Mac build stays in use.
 - [x] One-click self-updater (Mac + Windows), folded into ↻ Restart; releases only on the owner's "release" (0.7.1).
 - [x] z.ai tabs: GLM-only /model list, Fable slot → GLM, effort levels GLM really has, global-default guard (0.7.1; effort can't be narrowed: claude ignores _SUPPORTED_CAPABILITIES for base-URL endpoints, z.ai maps every level).
