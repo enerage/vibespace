@@ -183,9 +183,19 @@ Build in this order. Verify the statusLine and HTTP hooks live in a pty before r
       the account chips and the background ring (S).
 - [x] Launch queue: first real use (PlacementFlow wave 1, 2026-11-27 21:18-21:19 UTC):
       4 agents opened 20-30 s apart, each got its conversation id; queue folder empty.
-- [ ] 0.8.0 (2026-12-02): the updater feed (REST `/releases?per_page=30`) did not list v0.8.0
+- [x] 0.8.0 (2026-12-02): the updater feed (REST `/releases?per_page=30`) did not list v0.8.0
       for 30+ min after publishing (GitHub partial outage; `releases/latest` did). Check
-      it lists it now, so 0.7.x installs get the Update toast.
+      it lists it now, so 0.7.x installs get the Update toast. (Checked 2026-12-17: listed.)
+- [ ] Hide from taskbar (2026-11-28): use it on a real window for a day (minimize/restore,
+      badge dot on the tray icon, Show in taskbar again).
+- [ ] "Get a token" private window (2026-12-03): the Edge InPrivate spawn itself is untested;
+      first real use = re-adding valentin.rangelov1996 as MAIN 2 after its renewal (2026-12-17).
+      Then check its usage chip differs from MAIN's (proves it is really the other account).
+- [ ] Usage chip merge (2026-12-17): after every window restarts on a4237e8, the login chip
+      should no longer drop back (it read 87 → 57 → 87; /usage said 88 %).
+- [ ] Claude-only launches + no automatic GLM (2026-12-12): the PlacementFlow window needs a
+      ↻ Restart to get it; then the Monday scorecard must open on Claude (log: "launch queue:
+      opening … on login"), and a GLM tab shows the yellow ⚠ pill.
 - [ ] z.ai GLM-5.4 live check after the quota reset (2026-12-06 ~04:10 Sofia): the upgraded
       account starts on glm-5.4[1m], answers, and no 529 "overloaded" with the two
       beta/attribution switches on (zai-org/GLM-5#183).

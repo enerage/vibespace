@@ -61,7 +61,13 @@ If you run one agent at a time in one terminal, you don't need this.
 - **Launch queue.** `node scripts/queue-agent.cjs --repo <repo> --name <tab>
   --prompt <first message> [--in 3m]` opens a new agent with that first message
   in the repo's window, without switching to it: for a batch of sessions spaced
-  out, or a weekly one from a scheduled task.
+  out, or a weekly one from a scheduled task. Queued agents start only on a
+  Claude account (they wait while none has room), and the same script can
+  rename (`--rename`), close (`--close`, busy agents skipped) and list
+  (`--list-tabs`) agents.
+- **API accounts are never picked by themselves.** A z.ai (GLM) or other API
+  account is used only when you choose it ("New agent on …"); a tab on one
+  shows a yellow ⚠ account pill.
 - **Inbox** (📥, Ctrl+Shift+M). The final reply of every turn, failed turns and
   open questions of the window's agents, with unread marks, so a report
   doesn't drown under tool output.
