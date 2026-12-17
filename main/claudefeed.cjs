@@ -44,8 +44,8 @@ const limitsFile = () => path.join(U.dataRoot(), 'limits.json');
 function seedLimits() {
   const j = U.readJson(limitsFile(), null);
   if (!j || !j.limits || typeof j.at !== 'number' || j.at <= limitsAt || Date.now() - j.at > LIMITS_MAX_AGE) return false;
-  limits = j.limits;
-  limitsKey = JSON.stringify(j.limits);
+  limits = mergeLimits(limits, j.limits) || j.limits; // a window still on older code may write a stale value
+  limitsKey = JSON.stringify(limits);
   limitsAt = j.at;
   return true;
 }
@@ -71,6 +71,32 @@ function readLimits(rl) {
     ? { pct: w.used_percentage, resetsAt: num(w.resets_at) } // resets_at: epoch seconds
     : null);
   const out = { fiveHour: win(rl.five_hour), sevenDay: win(rl.seven_day) };
+  return out.fiveHour || out.sevenDay ? out : null;
+}
+
+// One usage window from two readings (2026-12-17): the chip showed 87 %, then
+// 57 %, then 87 % again. Every claude process repeats its LAST rate_limits
+// reading on every statusLine tick until its next API response, so an agent
+// idle since the morning kept posting its old 57 % and each change overwrote
+// the shared value. Usage only grows inside a window: a reading for an OLDER
+// window (earlier reset) is stale, the same window keeps the higher %, a later
+// reset is a new window. A window whose reset has passed is dropped.
+function mergeWindow(prev, next, nowSec) {
+  const live = (w) => (w && !(w.resetsAt && w.resetsAt <= nowSec) ? w : null);
+  const p = live(prev);
+  const n = live(next);
+  if (!n) return p;
+  if (!p) return n;
+  if (!n.resetsAt || !p.resetsAt) return n.pct >= p.pct ? n : p;
+  if (n.resetsAt > p.resetsAt + 60) return n; // a new window
+  if (n.resetsAt < p.resetsAt - 60) return p; // an older window: stale
+  return n.pct >= p.pct ? n : p;
+}
+function mergeLimits(prev, next, now = Date.now()) {
+  if (!next) return prev;
+  if (!prev) return next;
+  const nowSec = now / 1000;
+  const out = { fiveHour: mergeWindow(prev.fiveHour, next.fiveHour, nowSec), sevenDay: mergeWindow(prev.sevenDay, next.sevenDay, nowSec) };
   return out.fiveHour || out.sevenDay ? out : null;
 }
 
@@ -440,7 +466,11 @@ function ingest(termId, kind, event, body) {
     }
     // token accounts keep their own limits (accounts.json); only the logged-in
     // account's ticks feed the shared chip + limits.json
-    const rl = acct === 'login' ? readLimits(raw) : null;
+    // a tick that only repeats this tab's previous reading is no news (claude
+    // repeats its last API response's numbers until the next one); a new one
+    // merges with the shared value instead of replacing it
+    const fresh = JSON.stringify(raw || null) !== JSON.stringify(prevRaw || null);
+    const rl = acct === 'login' && fresh ? mergeLimits(limits, readLimits(raw)) : null;
     if (acct !== 'login' && raw) {
       try { accounts.setLimits(acct, raw); } catch (e) { logger.warn('account limits: ' + e.message); }
     }
@@ -691,6 +721,7 @@ function snapshot(wsId) {
 }
 
 module.exports = {
+  mergeLimits, // smoke
   readEffort, // smoke
   fromBackground, // smoke
   backgroundSession,

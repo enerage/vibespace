@@ -652,6 +652,15 @@ Key facts encoded in `main/sessions.cjs`:
     watches) or `accounts.setLimits`. From Git Bash, `claude -p "/usage"`
     needs `MSYS_NO_PATHCONV=1` or the slash becomes a path and it becomes a
     real (billed) prompt. macOS: not yet.
+    **The login chip merges readings per window** (2026-12-17, `claudefeed.
+    mergeLimits`): it flip-flopped 87 → 57 → 87 % because every claude process
+    repeats its LAST `rate_limits` on each statusLine tick until its next API
+    response, and any changed tick replaced the shared value. Now a tick that
+    repeats the tab's previous raw reading is ignored, and a new one merges:
+    same window (resets_at ±60 s) keeps the higher %, an earlier reset is
+    stale, a later reset is a new window, a passed one is dropped. `seedLimits`
+    merges limits.json too (windows still on older code keep writing stale
+    values until they restart).
   - **Automatic order** (0.6.53, `accounts.rankRows` pure + `ui/automove.js`
     pure): Claude accounts ranked by has-room, then soonest WEEKLY reset
     (a passed reset is projected forward by 7 d and its % reads 0), unknown

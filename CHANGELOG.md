@@ -5,6 +5,12 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
 ## [Unreleased]
 
 ### Fixed
+- **The usage chip no longer jumps back to an old number** (it showed 87 %,
+  then 57 %, then 87 % again). An agent that had been idle for hours kept
+  reporting the usage it last saw, and that overwrote the current value. Now
+  usage only goes up within a week (or 5-hour window), an older window's
+  reading is ignored, and a new window starts fresh. Claude Code's own
+  /usage said 88 % at that moment (2026-12-17).
 - **Queued agents never start on z.ai GLM by surprise.** An agent opened by
   the launch queue (`scripts/queue-agent.cjs`, scheduled tasks) only starts on
   a Claude account. While none has room it waits in the queue (logged as

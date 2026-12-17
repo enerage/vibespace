@@ -1755,6 +1755,24 @@ async function runSmoke(hooks = {}) {
     const r = { fromSl, subIgnored, fromHook, kept, junk: feed.readEffort('<b>') === null };
     check('feed keeps the reasoning effort level (strip: "Opus 5 · high")', Object.values(r).every(Boolean), JSON.stringify(r));
   }
+  // the login usage chip: an idle agent's repeated old reading must not pull the
+  // shared % back down (seen 87 → 57 → 87, 2026-12-17)
+  {
+    const feed = require('./claudefeed.cjs');
+    const now = Date.UTC(2026, 11, 17, 4, 0);
+    const R = Math.floor(now / 1000) + 4 * 86400;
+    const cur = { fiveHour: null, sevenDay: { pct: 87, resetsAt: R } };
+    const pick = (n) => JSON.stringify(feed.mergeLimits(cur, n, now));
+    const r = {
+      lowerSameWindow: pick({ fiveHour: null, sevenDay: { pct: 57, resetsAt: R } }) === JSON.stringify(cur),
+      olderWindow: pick({ fiveHour: null, sevenDay: { pct: 99, resetsAt: R - 7 * 86400 + 3600 } }) === JSON.stringify(cur),
+      higher: JSON.parse(pick({ fiveHour: null, sevenDay: { pct: 88, resetsAt: R } })).sevenDay.pct === 88,
+      newWindow: JSON.parse(pick({ fiveHour: null, sevenDay: { pct: 2, resetsAt: R + 7 * 86400 } })).sevenDay.pct === 2,
+      fiveHourAdded: JSON.parse(pick({ fiveHour: { pct: 40, resetsAt: Math.floor(now / 1000) + 3600 }, sevenDay: null })).fiveHour.pct === 40,
+      passedDropped: feed.mergeLimits({ fiveHour: { pct: 90, resetsAt: Math.floor(now / 1000) - 60 }, sevenDay: null }, { fiveHour: null, sevenDay: { pct: 5, resetsAt: R } }, now).fiveHour === null,
+    };
+    check('login usage: readings merge per window (never older, never lower in the same window)', Object.values(r).every(Boolean), JSON.stringify(r));
+  }
 
   // 22f. API endpoint tabs' /model (z.ai GLM): the picker rows, slot names and
   //      Fable slot derived from the account env at settings-write time (the
