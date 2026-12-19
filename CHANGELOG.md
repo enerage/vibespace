@@ -4,6 +4,19 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
 
 ## [Unreleased]
 
+### Added
+- **An agent on an Anthropic API key, for days when every subscription is
+  out** (`scripts/api-agent.cjs`, temporary). Run it in a New terminal tab:
+  `node D:\Repositories\VibeSpace\scripts\api-agent.cjs` (`--resume <id>`
+  continues a conversation, `--model sonnet`, `--budget 20`). It runs Claude
+  Code headless (`claude -p`), because the monthly API credit of a Max/Ultra
+  plan pays for that but not for interactive Claude Code: tested 2026-12-19,
+  an interactive session on the key got "Credit balance too low", the
+  headless one worked. The key is saved once with `--set-key` (encrypted for
+  this Windows user). Conversations land in the normal place, so
+  `claude --resume <id>` continues them on a subscription later. Shows each
+  step and the running cost; no tab lights, phone control or connectors.
+
 ### Fixed
 - **Picking "Default" in a z.ai tab no longer changes the model of your
   Claude tabs.** Claude Code saves every /model pick as the default for new

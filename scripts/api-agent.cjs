@@ -1,0 +1,214 @@
+#!/usr/bin/env node
+'use strict';
+// api-agent: a Claude Code agent run headless (`claude -p`, stream-json in and
+// out) on an Anthropic API key, for days when every subscription is out.
+//
+// Why headless: the monthly API credit of a Max/Ultra plan covers the Agent SDK
+// (headless `claude -p`) but not interactive Claude Code. Tested 2026-12-19 with
+// the owner's key: `claude -p` answered, an interactive session got "Credit
+// balance too low". Anthropic decides that per request, so this can stop
+// working whenever they change it; the error then shows here as it is.
+//
+//   node scripts/api-agent.cjs --set-key           paste the key once (DPAPI, this Windows user)
+//   node scripts/api-agent.cjs                     new conversation in the current folder
+//   node scripts/api-agent.cjs --resume <id>       continue a conversation (also one from a subscription tab)
+//   options: --model opus|sonnet|haiku|<id> (default opus), --budget <usd> (stop this run past it)
+//
+// Conversations land in the normal ~/.claude/projects, so `claude --resume <id>`
+// continues them on a subscription later. Permission mode is `auto` with no one
+// to ask: what auto mode blocks is denied and the agent is told so.
+// Keys: Enter sends · a line ending in \ continues on the next line ·
+// Ctrl+C stops the running turn, Ctrl+C at the prompt (or /exit) quits.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const readline = require('node:readline');
+const { spawn, spawnSync } = require('node:child_process');
+
+const dataRoot = process.env.VIBESPACE_HOME || path.join(os.homedir(), '.vibespace');
+const KEY_FILE = path.join(dataRoot, 'api-agent-key.dpapi');
+const psExe = () => path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const DPAPI_LOAD = "[void][Reflection.Assembly]::LoadWithPartialName('System.Security')";
+const ENCRYPT_PS = `${DPAPI_LOAD}; $t = [Console]::In.ReadToEnd().Trim(); `
+  + `$b = [Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($t), $null, 'CurrentUser'); `
+  + `[Console]::Out.Write(-join ($b | ForEach-Object { $_.ToString('x2') }))`;
+const DECRYPT_PS = `${DPAPI_LOAD}; $h = [IO.File]::ReadAllText($env:VS_BLOB).Trim(); `
+  + `$bytes = [byte[]]::new($h.Length / 2); `
+  + `for ($i = 0; $i -lt $bytes.Length; $i++) { $bytes[$i] = [Convert]::ToByte($h.Substring($i * 2, 2), 16) }; `
+  + `[Console]::Out.Write([Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect($bytes, $null, 'CurrentUser')))`;
+
+const C = { dim: (s) => `\x1b[2m${s}\x1b[0m`, cyan: (s) => `\x1b[36m${s}\x1b[0m`, red: (s) => `\x1b[31m${s}\x1b[0m`, green: (s) => `\x1b[32m${s}\x1b[0m`, bold: (s) => `\x1b[1m${s}\x1b[0m` };
+const KEY_RE = /^sk-ant-[A-Za-z0-9_-]{20,}$/;
+
+function arg(name) {
+  const i = process.argv.indexOf(name);
+  return i > 0 ? process.argv[i + 1] : undefined;
+}
+
+function saveKey(key) {
+  const r = spawnSync(psExe(), ['-NoProfile', '-NonInteractive', '-Command', ENCRYPT_PS], { input: key, encoding: 'utf8', windowsHide: true });
+  const blob = (r.stdout || '').trim();
+  if (r.status !== 0 || !/^[0-9a-f]{40,}$/i.test(blob)) throw new Error('could not encrypt the key (DPAPI)');
+  fs.mkdirSync(dataRoot, { recursive: true });
+  fs.writeFileSync(KEY_FILE + '.tmp', blob);
+  fs.renameSync(KEY_FILE + '.tmp', KEY_FILE);
+}
+
+function loadKey() {
+  if (process.env.API_AGENT_KEY && KEY_RE.test(process.env.API_AGENT_KEY.trim())) return process.env.API_AGENT_KEY.trim();
+  if (!fs.existsSync(KEY_FILE)) return null;
+  const r = spawnSync(psExe(), ['-NoProfile', '-NonInteractive', '-Command', DECRYPT_PS], { encoding: 'utf8', windowsHide: true, env: { ...process.env, VS_BLOB: KEY_FILE } });
+  const key = (r.stdout || '').trim();
+  return r.status === 0 && KEY_RE.test(key) ? key : null;
+}
+
+function claudeExe() {
+  const r = spawnSync('where.exe', ['claude.exe'], { encoding: 'utf8', windowsHide: true });
+  const first = (r.stdout || '').split(/\r?\n/).map(s => s.trim()).find(Boolean);
+  return first || 'claude.exe';
+}
+
+// one-line summary of a tool call
+function toolLine(name, input) {
+  const i = input || {};
+  const pick = i.command || i.file_path || i.path || i.pattern || i.url || i.query || i.description || i.prompt || '';
+  const s = String(pick).replace(/\s+/g, ' ');
+  return `${name}(${s.length > 110 ? s.slice(0, 110) + '…' : s})`;
+}
+
+function resultText(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.map(b => (b && b.type === 'text' ? b.text : '')).join('\n');
+  return '';
+}
+
+async function main() {
+  if (process.argv.includes('--set-key')) {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    const key = (await new Promise(res => rl.question('Paste the API key (sk-ant-…) and press Enter: ', res))).replace(/\s+/g, '');
+    rl.close();
+    if (!KEY_RE.test(key)) { console.log(C.red('That does not look like an Anthropic API key.')); process.exit(1); }
+    saveKey(key);
+    console.log(C.green(`Saved (encrypted for this Windows user) in ${KEY_FILE}`));
+    return;
+  }
+  const key = loadKey();
+  if (!key) { console.log(C.red('No API key yet. Run: node scripts/api-agent.cjs --set-key')); process.exit(1); }
+
+  const model = arg('--model') || 'opus';
+  const resume = arg('--resume');
+  const budget = arg('--budget');
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
+    '--permission-mode', 'auto', '--permission-prompts', 'none', '--model', model];
+  if (resume) args.push('--resume', resume);
+  if (budget) args.push('--max-budget-usd', String(Number(budget)));
+
+  const env = { ...process.env };
+  for (const k of Object.keys(env)) {
+    if (/^(CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_BASE_URL|ANTHROPIC_API_KEY|CLAUDE_CONFIG_DIR|CLAUDECODE|CLAUDE_CODE_ENTRYPOINT|CLAUDE_CODE_CHILD_SESSION|API_AGENT_KEY)$/i.test(k)) delete env[k];
+  }
+  env.ANTHROPIC_API_KEY = key;
+
+  const child = spawn(claudeExe(), args, { cwd: process.cwd(), env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  let sessionId = resume || null;
+  let busy = false;
+  let lastCost = 0;
+  let closed = false;
+  let initShown = false;
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: C.cyan('› ') });
+  const send = (obj) => { if (!closed) child.stdin.write(JSON.stringify(obj) + '\n'); };
+
+  console.log(C.bold('API agent') + C.dim(` · ${process.cwd()} · model ${model}${resume ? ` · resuming ${resume}` : ''}${budget ? ` · budget $${budget}` : ''}`));
+  console.log(C.dim('Enter sends · end a line with \\ to continue · Ctrl+C stops a turn · /exit quits'));
+
+  let buf = '';
+  child.stdout.on('data', (chunk) => {
+    buf += chunk.toString('utf8');
+    let nl;
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      let m;
+      try { m = JSON.parse(line); } catch { continue; }
+      handle(m);
+    }
+  });
+  let errBuf = '';
+  child.stderr.on('data', (c) => { errBuf += c.toString('utf8'); if (errBuf.length > 20000) errBuf = errBuf.slice(-20000); });
+  child.on('close', (code) => {
+    closed = true;
+    if (errBuf.trim()) console.log(C.red(errBuf.trim().split(/\r?\n/).slice(-8).join('\n')));
+    console.log(C.dim(`\nclaude exited (${code}).${sessionId ? ` Continue later: node scripts/api-agent.cjs --resume ${sessionId}  (or claude --resume ${sessionId} on a subscription)` : ''}`));
+    process.exit(code || 0);
+  });
+
+  function handle(m) {
+    if (m.type === 'system' && m.subtype === 'init') {
+      // claude repeats init at every turn: show it once
+      if (initShown) return;
+      initShown = true;
+      sessionId = m.session_id || sessionId;
+      const src = m.apiKeySource || '?';
+      console.log(C.dim(`session ${sessionId} · ${m.model || model} · key: ${src} · permissions: ${m.permissionMode || '?'}`));
+      if (src !== 'ANTHROPIC_API_KEY') console.log(C.red(`Warning: claude says the key source is "${src}", not the API key.`));
+      return;
+    }
+    if (m.type === 'assistant' && m.message && Array.isArray(m.message.content)) {
+      if (m.parent_tool_use_id) return; // a subagent's own steps
+      for (const b of m.message.content) {
+        if (b.type === 'text' && b.text.trim()) console.log('\n' + b.text.trim());
+        else if (b.type === 'tool_use') console.log(C.green('⏺ ') + toolLine(b.name, b.input));
+      }
+      return;
+    }
+    if (m.type === 'user' && m.message && Array.isArray(m.message.content)) {
+      if (m.parent_tool_use_id) return;
+      for (const b of m.message.content) {
+        if (b.type !== 'tool_result') continue;
+        const t = resultText(b.content).trim();
+        const first = t.split(/\r?\n/)[0] || '';
+        const n = t ? t.split(/\r?\n/).length : 0;
+        console.log(C.dim(`  ⎿ ${b.is_error ? 'error: ' : ''}${first.slice(0, 140)}${n > 1 ? ` (+${n - 1} lines)` : ''}`));
+      }
+      return;
+    }
+    if (m.type === 'result') {
+      busy = false;
+      if (typeof m.total_cost_usd === 'number') lastCost = m.total_cost_usd;
+      const bad = m.is_error || (m.subtype && m.subtype !== 'success');
+      if (bad) console.log(C.red(`\n${m.subtype || 'error'}${m.result ? ': ' + String(m.result).slice(0, 400) : ''}`));
+      console.log(C.dim(`\n· turn done · ${m.num_turns || '?'} steps · this run $${lastCost.toFixed(2)}`));
+      if (closing) child.stdin.end(); else rl.prompt();
+    }
+  }
+
+  let closing = false;
+  rl.on('close', () => { closing = true; if (!busy) child.stdin.end(); });
+  let pending = [];
+  rl.on('line', (line) => {
+    if (busy) { console.log(C.dim('(still working: Ctrl+C stops it)')); return; }
+    if (line.endsWith('\\')) { pending.push(line.slice(0, -1)); process.stdout.write(C.dim('… ')); return; }
+    pending.push(line);
+    const text = pending.join('\n').trim();
+    pending = [];
+    if (!text) { rl.prompt(); return; }
+    if (text === '/exit' || text === '/quit') { child.stdin.end(); return; }
+    busy = true;
+    send({ type: 'user', message: { role: 'user', content: text } });
+  });
+  let lastSigint = 0;
+  rl.on('SIGINT', () => {
+    if (busy) {
+      send({ type: 'control_request', request_id: `int-${Date.now()}`, request: { subtype: 'interrupt' } });
+      console.log(C.dim('\n(stopping the turn…)'));
+      if (Date.now() - lastSigint < 2000) child.kill();
+      lastSigint = Date.now();
+      return;
+    }
+    child.stdin.end();
+  });
+  rl.prompt();
+}
+
+main().catch((e) => { console.error(C.red(e.message)); process.exit(1); });

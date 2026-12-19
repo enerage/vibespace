@@ -186,6 +186,9 @@ Build in this order. Verify the statusLine and HTTP hooks live in a pty before r
 - [x] 0.8.0 (2026-12-02): the updater feed (REST `/releases?per_page=30`) did not list v0.8.0
       for 30+ min after publishing (GitHub partial outage; `releases/latest` did). Check
       it lists it now, so 0.7.x installs get the Update toast. (Checked 2026-12-17: listed.)
+- [ ] API agent (`scripts/api-agent.cjs`, 2026-12-19, temporary): first real day on the
+      Ultra API credit (Sunday 12-20). Check the Console's promotional balance drops and
+      nothing says "Credit balance too low"; then decide: keep, fold into a tab type, or drop.
 - [ ] Hide from taskbar (2026-11-28): use it on a real window for a day (minimize/restore,
       badge dot on the tray icon, Show in taskbar again).
 - [ ] "Get a token" private window (2026-12-03): the Edge InPrivate spawn itself is untested;

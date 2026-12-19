@@ -1158,6 +1158,18 @@ Key facts encoded in `main/sessions.cjs`:
     → max, unknown → max; docs.z.ai). claude's `_SUPPORTED_CAPABILITIES` is
     read only for Bedrock/Vertex/Foundry/Mantle, so the /effort slider keeps
     all five levels. Harmless.
+- **Max/Ultra API credit and Claude Code** (tested 2026-12-19, claude 2.1.353,
+  Ultra credit in a Console org with no card): with only `ANTHROPIC_API_KEY`,
+  an INTERACTIVE claude shows "API Usage Billing" and answers the first
+  message with "Credit balance too low · Add funds" (Anthropic: the credit
+  doesn't cover Claude Code), while `claude -p` (counted as the Agent SDK)
+  answers, also with `--input-format stream-json` for a long-running session.
+  `scripts/api-agent.cjs` builds on that. Facts: the stream-json `system/init`
+  line repeats every turn and carries `apiKeySource` (`ANTHROPIC_API_KEY` =
+  the key really is used, even with the claude.ai login in the same
+  `~/.claude`); `--permission-mode auto --permission-prompts none` lets Read
+  and Bash run; an API key disables the claude.ai connectors (stderr says so).
+  This is Anthropic's billing choice and can change without notice.
 - **`/sync-docs` skill** (`.claude/skills/sync-docs`): the "update all docs" ritual —
   CHANGELOG/DECISIONS/CLAUDE/TODO/README + agent memory, docs only. Copy the skill
   folder into any repo that should join the ritual. (A 📨 broadcast button existed
