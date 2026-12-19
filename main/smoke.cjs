@@ -1879,6 +1879,24 @@ async function runSmoke(hooks = {}) {
   //      ids / model names are refused; macOS: not offered
   {
     const aa = require('./apiagent.cjs');
+    // cost per turn: a resume restores the transcript's last cost-state total
+    // (earlier turns, subscription ones too), so the CLI subtracts it
+    {
+      const cli = require('./apiagent-cli.cjs');
+      const tail = 'cut}\n' + [
+        { type: 'cost-state', sessionId: 's', totalCostUSD: 100.5 },
+        { type: 'assistant', isSidechain: false, message: { usage: { input_tokens: 10, cache_read_input_tokens: 600000, cache_creation_input_tokens: 5000 } } },
+        { type: 'cost-state', sessionId: 's', totalCostUSD: 275.15 },
+        { type: 'assistant', isSidechain: true, message: { usage: { input_tokens: 1, cache_read_input_tokens: 9, cache_creation_input_tokens: 0 } } },
+      ].map(x => JSON.stringify(x)).join('\n');
+      const c = {
+        base: cli.lastCostState(tail) === 275.15 && cli.lastCostState('') === 0,
+        context: cli.lastContext(tail) === 605010,
+        path: cli.transcriptFile('D:\\Repositories\\Foo', 'abc').endsWith(path.join('.claude', 'projects', 'D--Repositories-Foo', 'abc.jsonl')),
+        notRunOnRequire: typeof cli.lastCostState === 'function',
+      };
+      check('API agent: per-turn cost subtracts the restored session total; context = fresh + cached + newly cached', Object.values(c).every(Boolean), JSON.stringify(c));
+    }
     if (process.platform === 'win32') {
       const os = require('node:os');
       const { execFileSync } = require('node:child_process');

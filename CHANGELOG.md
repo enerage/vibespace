@@ -19,7 +19,10 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
   running cost, but no tab lights, phone control or claude.ai connectors, and
   risky actions are refused instead of asked (auto mode). A line ending in
   `\` continues on the next line (it says so the first time, since a lone
-  `\` looked like a hang), and Ctrl+C drops lines typed so far.
+  `\` looked like a hang), and Ctrl+C drops lines typed so far. Each turn
+  shows its own estimated cost and the conversation's size; a resumed
+  conversation used to show its whole history's cost as "this run" ($279.68
+  for a turn that cost about $4.53).
 
 ### Fixed
 - **Picking "Default" in a z.ai tab no longer changes the model of your

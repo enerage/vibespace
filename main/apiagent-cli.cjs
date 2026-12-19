@@ -82,6 +82,54 @@ function loadKey() {
   return r.status === 0 && KEY_RE.test(key) ? key : null;
 }
 
+// ---- cost + context (pure parts are exported for smoke) ----
+// claude's result.total_cost_usd is the SESSION's running cost, and a resume
+// RESTORES it from the transcript's last {"type":"cost-state","totalCostUSD"}
+// line, which also counts the conversation's earlier turns on a subscription
+// (seen 2026-12-19: one turn on a resumed 640k-token conversation showed
+// "$279.68" = restored 275.15 + 4.53 for the turn). So a turn's cost is the
+// difference between two totals, the first one measured from that restored base.
+function lastCostState(text) {
+  let base = 0;
+  for (const line of String(text || '').split('\n')) {
+    if (!line.includes('"cost-state"')) continue;
+    try { const j = JSON.parse(line); if (j && j.type === 'cost-state' && typeof j.totalCostUSD === 'number') base = j.totalCostUSD; } catch {}
+  }
+  return base;
+}
+// tokens the model reads per step = everything sent: fresh + cached + newly cached
+function contextOf(usage) {
+  if (!usage) return 0;
+  return (usage.input_tokens || 0) + (usage.cache_read_input_tokens || 0) + (usage.cache_creation_input_tokens || 0);
+}
+const kTokens = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : Math.round(n / 1000) + 'k');
+const money = (n) => (n < 0.995 ? '$' + n.toFixed(3) : '$' + n.toFixed(2));
+// claude's own path: ~/.claude/projects/<cwd, every non-alphanumeric char → ->/<id>.jsonl
+function transcriptFile(cwd, id) {
+  return path.join(os.homedir(), '.claude', 'projects', String(cwd).replace(/[^a-zA-Z0-9]/g, '-'), id + '.jsonl');
+}
+// the tail is enough: claude appends a cost-state line at the end of each process
+function tailOf(file, bytes = 4 * 1024 * 1024) {
+  let fd = null;
+  try {
+    const st = fs.statSync(file);
+    const len = Math.min(st.size, bytes);
+    const buf = Buffer.alloc(len);
+    fd = fs.openSync(file, 'r');
+    fs.readSync(fd, buf, 0, len, st.size - len);
+    return buf.toString('utf8');
+  } catch { return ''; } finally { if (fd !== null) try { fs.closeSync(fd); } catch {} }
+}
+// the last main-thread request's context size in a transcript tail
+function lastContext(text) {
+  let ctx = 0;
+  for (const line of String(text || '').split('\n')) {
+    if (!line.includes('"assistant"') || !line.includes('"usage"')) continue;
+    try { const j = JSON.parse(line); if (j && j.type === 'assistant' && !j.isSidechain && j.message && j.message.usage) ctx = contextOf(j.message.usage) || ctx; } catch {}
+  }
+  return ctx;
+}
+
 function claudeExe() {
   const r = spawnSync('where.exe', ['claude.exe'], { encoding: 'utf8', windowsHide: true });
   const first = (r.stdout || '').split(/\r?\n/).map(s => s.trim()).find(Boolean);
@@ -135,7 +183,16 @@ async function main() {
   const child = spawn(claudeExe(), args, { cwd: process.cwd(), env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform === 'win32' });
   let sessionId = resume || null;
   let busy = false;
-  let lastCost = 0;
+  // cost baseline: what claude will report before this process spent anything
+  let costBase = 0;
+  if (resume) {
+    const tail = tailOf(transcriptFile(process.cwd(), resume));
+    costBase = lastCostState(tail);
+    const ctx = lastContext(tail);
+    if (ctx >= 150000) console.log(C.dim(`(this conversation is ${kTokens(ctx)} tokens long: every step re-reads it, so each step costs more than in a fresh agent)`));
+  }
+  const costStart = costBase;
+  let turnContext = 0;
   let closed = false;
   let initShown = false;
   const rl = readline.createInterface({ input: inputStream(), output: process.stdout, prompt: C.cyan('› ') });
@@ -180,6 +237,7 @@ async function main() {
     }
     if (m.type === 'assistant' && m.message && Array.isArray(m.message.content)) {
       if (m.parent_tool_use_id) return; // a subagent's own steps
+      turnContext = contextOf(m.message.usage) || turnContext;
       for (const b of m.message.content) {
         if (b.type === 'text' && b.text.trim()) console.log('\n' + b.text.trim());
         else if (b.type === 'tool_use') console.log(C.green('⏺ ') + toolLine(b.name, b.input));
@@ -199,10 +257,16 @@ async function main() {
     }
     if (m.type === 'result') {
       busy = false;
-      if (typeof m.total_cost_usd === 'number') lastCost = m.total_cost_usd;
+      let costText = '';
+      if (typeof m.total_cost_usd === 'number') {
+        const turn = Math.max(0, m.total_cost_usd - costBase);
+        costBase = m.total_cost_usd;
+        costText = ` · ≈${money(turn)} this turn · ≈${money(Math.max(0, m.total_cost_usd - costStart))} since this tab started`;
+      }
       const bad = m.is_error || (m.subtype && m.subtype !== 'success');
       if (bad) console.log(C.red(`\n${m.subtype || 'error'}${m.result ? ': ' + String(m.result).slice(0, 400) : ''}`));
-      console.log(C.dim(`\n· turn done · ${m.num_turns || '?'} steps · this run $${lastCost.toFixed(2)}`));
+      console.log(C.dim(`\n· turn done · ${m.num_turns || '?'} steps${costText}${turnContext ? ` · context ${kTokens(turnContext)}` : ''} (estimate)`));
+      turnContext = 0;
       if (closing) child.stdin.end(); else rl.prompt();
     }
   }
@@ -243,4 +307,8 @@ async function main() {
   rl.prompt();
 }
 
-main().catch((e) => { console.error(C.red(e.message)); process.exit(1); });
+// run only as a program (scripts/api-agent.cjs or this file), never when smoke require()s the pure parts
+if (/(api-agent|apiagent-cli)\.cjs$/i.test(process.argv[1] || '')) {
+  main().catch((e) => { console.error(C.red(e.message)); process.exit(1); });
+}
+module.exports = { lastCostState, lastContext, contextOf, transcriptFile };

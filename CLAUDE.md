@@ -168,7 +168,7 @@ Key facts encoded in `main/sessions.cjs`:
 
 ## Developing VibeSpace
 
-- `npm run smoke` — 185 self-tests on Windows, 196 on macOS (2026-12-19; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
+- `npm run smoke` — 186 self-tests on Windows, 197 on macOS (2026-12-19; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
   touching main-process code, **from a normal shell**: inside a Claude pty the stripped
   PATH and nested ConPTY break the pty test (`powershell.exe` "File not found" /
   AttachConsole) — prepend System32 to PATH and give it its own console, or just use a
@@ -1181,6 +1181,11 @@ Key facts encoded in `main/sessions.cjs`:
   `~/.claude`); `--permission-mode auto --permission-prompts none` lets Read
   and Bash run; an API key disables the claude.ai connectors (stderr says so).
   This is Anthropic's billing choice and can change without notice.
+  **`result.total_cost_usd` is the SESSION's running cost**, and `--resume`
+  restores it from the transcript's last `{"type":"cost-state","totalCostUSD"}`
+  line (earlier subscription turns included): a 4.53 $ turn on a 610k-token
+  conversation printed 279.68 $. The CLI subtracts that base (read from the
+  transcript tail at start) and shows per-turn deltas.
 - **`/sync-docs` skill** (`.claude/skills/sync-docs`): the "update all docs" ritual —
   CHANGELOG/DECISIONS/CLAUDE/TODO/README + agent memory, docs only. Copy the skill
   folder into any repo that should join the ritual. (A 📨 broadcast button existed
