@@ -17,7 +17,9 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
   tested 2026-12-19, an interactive session on the key got "Credit balance
   too low", the headless one worked. These tabs show each step and the
   running cost, but no tab lights, phone control or claude.ai connectors, and
-  risky actions are refused instead of asked (auto mode).
+  risky actions are refused instead of asked (auto mode). A line ending in
+  `\` continues on the next line (it says so the first time, since a lone
+  `\` looked like a hang), and Ctrl+C drops lines typed so far.
 
 ### Fixed
 - **Picking "Default" in a z.ai tab no longer changes the model of your

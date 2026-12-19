@@ -210,9 +210,16 @@ async function main() {
   let closing = false;
   rl.on('close', () => { closing = true; if (!busy) child.stdin.end(); });
   let pending = [];
+  let contHinted = false;
   rl.on('line', (line) => {
     if (busy) { console.log(C.dim('(still working: Ctrl+C stops it)')); return; }
-    if (line.endsWith('\\')) { pending.push(line.slice(0, -1)); process.stdout.write(C.dim('… ')); return; }
+    if (line.endsWith('\\')) {
+      pending.push(line.slice(0, -1));
+      // a lone "\" looked like a hang ("… " and nothing else, 2026-12-19): say once what it does
+      if (!contHinted) { contHinted = true; console.log(C.dim('(more lines: end a line without \\ to send it all, or Ctrl+C to drop it)')); }
+      process.stdout.write(C.dim('… '));
+      return;
+    }
     pending.push(line);
     const text = pending.join('\n').trim();
     pending = [];
@@ -230,6 +237,7 @@ async function main() {
       lastSigint = Date.now();
       return;
     }
+    if (pending.length) { pending = []; console.log(C.dim('\n(dropped)')); rl.prompt(); return; }
     child.stdin.end();
   });
   rl.prompt();
