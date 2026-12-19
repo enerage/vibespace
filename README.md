@@ -68,6 +68,11 @@ If you run one agent at a time in one terminal, you don't need this.
 - **API accounts are never picked by themselves.** A z.ai (GLM) or other API
   account is used only when you choose it ("New agent on …"); a tab on one
   shows a yellow ⚠ account pill.
+- **Agents on your plan's API credit** (Windows). Max and Ultra plans include
+  monthly API credit that pays for headless Claude Code only. Add the key in
+  ⚙ → + Add account → Claude API key, then + ▾ → New agent on API credit, or
+  right-click an agent → Continue on API credit when your subscriptions are
+  out (and Continue on Claude subscription to go back).
 - **Inbox** (📥, Ctrl+Shift+M). The final reply of every turn, failed turns and
   open questions of the window's agents, with unread marks, so a report
   doesn't drown under tool output.

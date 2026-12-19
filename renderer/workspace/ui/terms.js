@@ -528,6 +528,7 @@ export function init(opts) {
     if (tab.exitWatch) watchExit(tab, chunk);
     if (tab.cloudWatch) watchCloud(tab, chunk);
     if (tab.tokenWatch) watchToken(tab, chunk);
+    if (tab.apiAgent) watchApi(tab, chunk);
     const t0 = tab.lagT0;
     if (t0 == null) { tab.term.write(chunk); return; }
     // first output after a typed key: time key → parsed (+ next paint)
@@ -702,12 +703,15 @@ export function init(opts) {
           modelSwitch: Boolean(t.modelSwitch),
           family: t.claudeSessionId ? await conversationFamily(t.claudeSessionId, t) : null,
           cloudTab: t.cloudTab || null,
+          apiAgent: t.apiAgent || null,
         });
       } else if (t.worktree && !(await worktreeAlive(t.worktree))) {
         // the worktree folder is gone: a plain terminal at the repo root, never
         // an auto-resume into the wrong folder
         createTab({ termId: t.termId || null, name: t.name, cwd: repoPath });
         toast(`worktree ${t.worktree.name} no longer exists: the conversation can still be resumed from + ▾ → All conversations…`, 'err');
+      } else if (t.apiAgent && opts.autoResume) {
+        createTab({ termId: t.termId || null, name: t.name, cwd: t.cwd || repoPath, worktree: t.worktree || null, apiAgent: t.apiAgent });
       } else if (opts.autoResume && isClaude && t.claudeSessionId && !(await vs.sessionCheck(wsId, t.claudeSessionId, t.cwd || repoPath))) {
         // saved session file is gone — open claude's interactive picker instead of
         // typing a resume id that would silently error out
@@ -749,6 +753,10 @@ export function init(opts) {
     if (firstRun) { createTab({ name: 'agent-1', cwd: repoPath, claude: true }); return; }
     for (const t of saved) {
       const isClaude = t.isClaude === undefined ? true : Boolean(t.isClaude);
+      if (t.apiAgent && opts.autoResume) {
+        createTab({ termId: t.termId || null, name: t.name, cwd: t.cwd || repoPath, worktree: t.worktree || null, apiAgent: t.apiAgent });
+        continue;
+      }
       if (opts.autoResume && t.claudeSessionId) {
         await resumeConversation({ termId: t.termId || null, name: t.name, cwd: t.cwd || repoPath, sessionId: t.claudeSessionId, account: t.account || null, accountAt: t.accountAt || 0, worktree: t.worktree || null, family: t.family || null, model: t.model || null, modelSwitch: Boolean(t.modelSwitch), activate: true });
         continue;
@@ -828,8 +836,18 @@ async function openClaudeMenu() {
   const r = $('#btn-new-claude').closest('.btn-group').getBoundingClientRect();
   const kept = await keptWorktrees();
   const list = shelf || [];
+  const api = await vs.apiAgentState().catch(() => null);
   const items = [
     { label: 'New agent', run: () => createTab({ name: nextName('agent'), cwd: repoPath, claude: true }) },
+    ...(api && api.supported ? [{
+      label: 'New agent on API credit',
+      meta: api.hasKey ? 'headless' : 'no key yet',
+      disabled: !api.hasKey,
+      hint: api.hasKey
+        ? 'A Claude Code agent on your API key (claude -p): for when every subscription is out. No tab lights, phone control or connectors; it shows the cost as it goes.'
+        : 'Add the key first: ⚙ → + Add account → Claude API key',
+      run: () => createTab({ name: nextName('api'), cwd: repoPath, apiAgent: {} }),
+    }] : []),
     { label: 'New agent in a worktree', hint: "Its own git worktree and branch vs/<name>: parallel agents never touch each other's files", run: () => newWorktreeAgent() },
     { label: 'New terminal', hint: isMac() ? 'A plain terminal' : 'A plain PowerShell terminal', run: () => createTab({ name: nextName('term'), cwd: repoPath }) },
     // Send to cloud is Windows-only for now (phase 2 on a Mac: cloud-send.sh)
@@ -1421,7 +1439,7 @@ function registerFileLinks(term, tab) {
   } catch {} // xterm without link-provider support — links simply don't light up
 }
 
-export function createTab({ name = 'agent', cwd = repoPath, claude = false, resumeId = null, activate = true, termId = null, attachBuffer = null, savedIsClaude = null, savedSessionId = null, pickSession = false, run = null, account = null, accountAt = 0, worktree = null, family = null, model = null, modelSwitch = false, setup = '', cloudTab = null, prompt = null } = {}) {
+export function createTab({ name = 'agent', cwd = repoPath, claude = false, resumeId = null, activate = true, termId = null, attachBuffer = null, savedIsClaude = null, savedSessionId = null, pickSession = false, run = null, account = null, accountAt = 0, worktree = null, family = null, model = null, modelSwitch = false, setup = '', cloudTab = null, prompt = null, apiAgent = null } = {}) {
   const id = termId || newTermId();
   const host = el('div', 'term-host');
   host.style.display = 'none';
@@ -1459,7 +1477,12 @@ export function createTab({ name = 'agent', cwd = repoPath, claude = false, resu
     model: cleanModel(model), // chosen/switched model (--model on a fresh claude); null = default
     // ☁ a cloud tab (send / teleport / sign-in): a plain tab, said so in the tooltip
     cloudTab: cloudTab && cloud.CLOUD_TAB_KINDS.includes(cloudTab.kind) ? { kind: cloudTab.kind, id: cloudTab.id || null, account: cloudTab.account || null } : null,
+    // $ an API agent tab (main/apiagent-cli.cjs, headless claude on the API key):
+    // a plain tab running the CLI; sessionId is ITS conversation (never
+    // tab.sessionId, which would make a restore type an interactive claude)
+    apiAgent: apiAgent ? { sessionId: SESSION_ID_RE.test(apiAgent.sessionId || '') ? apiAgent.sessionId : null, model: cleanModel(apiAgent.model) } : null,
   };
+  if (tab.apiAgent) tab.isClaude = false;
   tab.modelSwitch = Boolean(modelSwitch && tab.model); // a /model switch with no reply since: a resume adds --model
   if (tab.isClaude) {
     // a live (re-attached) agent keeps whatever account it is running on;
@@ -1562,6 +1585,14 @@ export function createTab({ name = 'agent', cwd = repoPath, claude = false, resu
       tab.launchedAt = Date.now();
       vs.claudeStarted(wsId, id, launchOpts(tab, pickSession));
       if (resumeId) vs.sessionPinned(wsId, id, resumeId);
+    }, 900);
+  } else if (attachBuffer === null && tab.apiAgent) {
+    setTimeout(async () => {
+      if (!tabs.has(id)) return;
+      try {
+        const cmd = await vs.apiAgentCommand({ resume: tab.apiAgent.sessionId, model: tab.apiAgent.model });
+        if (tabs.has(id)) vs.ptyWrite(id, cmd + '\r');
+      } catch (e) { toast(`Couldn't start ${tab.name}: ${ipcMsg(e)}`, 'err'); }
     }, 900);
   } else if (attachBuffer === null && run) {
     // a one-off command typed into a plain tab (board → background agent attach)
@@ -1826,6 +1857,55 @@ export function scheduleRefit() {
   }, 120);
 }
 
+// ---- API agent tabs (main/apiagent.cjs + apiagent-cli.cjs) ----------------
+const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const API_SESSION_RE = /\x1b\]7777;vibespace-api-session;([0-9a-f-]{36})\x07/i;
+// the CLI prints its conversation id as an OSC marker (xterm ignores it)
+function watchApi(tab, chunk) {
+  const s = (tab.apiTail || '') + chunk;
+  tab.apiTail = s.slice(-120);
+  const m = API_SESSION_RE.exec(s);
+  if (!m || tab.apiAgent.sessionId === m[1]) return;
+  tab.apiAgent = { ...tab.apiAgent, sessionId: m[1] };
+  tab.apiTail = '';
+  persist();
+}
+
+// a busy agent is stopped mid-task by a move: the one case worth a question
+async function okToStop(tab, what) {
+  if (tab.status !== 'working' && tab.status !== 'waiting') return true;
+  return confirmBox(`${tab.name} ${tab.status === 'working' ? 'is working' : 'is waiting for your answer'}. ${what} stops it mid-task; the conversation is kept up to this point.`, { ok: 'Continue' });
+}
+
+// a claude tab's conversation → a new API agent tab resuming it (same name,
+// folder, worktree). The old claude is stopped first (tree kill, like close):
+// two processes must never write one conversation.
+export async function continueOnApi(tab) {
+  if (!tab || !tabs.has(tab.id) || tab.apiAgent) return null;
+  const api = await vs.apiAgentState().catch(() => null);
+  if (!api || !api.hasKey) { toast('Add the API key first: ⚙ → + Add account → Claude API key', 'err'); return null; }
+  if (!(await isParkable(tab))) { toast(`${tab.name}: nothing saved yet: send a message first`, 'err'); return null; }
+  if (!(await okToStop(tab, 'Moving it to the API credit'))) return null;
+  if (!tabs.has(tab.id)) return null;
+  const { name, cwd, worktree, sessionId } = tab;
+  const model = /^(opus|sonnet|haiku|fable)(\[1m\])?$/i.test(tab.model || '') ? tab.model : null;
+  removeTab(tab.id);
+  const t = createTab({ name, cwd, worktree, apiAgent: { sessionId, model } });
+  toast(`${name} continues on the API credit`, 'ok');
+  return t;
+}
+
+// an API agent's conversation → back to an interactive claude on a subscription
+export async function continueOnClaude(tab) {
+  if (!tab || !tabs.has(tab.id) || !tab.apiAgent) return null;
+  const sid = tab.apiAgent.sessionId;
+  if (!sid) { toast(`${tab.name}: no conversation yet: send a message first`, 'err'); return null; }
+  if (!(await vs.sessionCheck(wsId, sid, tab.cwd || repoPath).catch(() => false))) { toast(`${tab.name}: its conversation file isn't there yet`, 'err'); return null; }
+  const { name, cwd, worktree } = tab;
+  removeTab(tab.id);
+  return resumeConversation({ name, cwd, sessionId: sid, worktree, family: 'anthropic', activate: true });
+}
+
 function removeTab(termId, kill = true) {
   const tab = tabs.get(termId);
   if (!tab) return;
@@ -1899,6 +1979,8 @@ function renderTabBar() {
         close: () => close.onclick(new MouseEvent('click')),
         park: () => parkTab(tab),
         parkable: () => isParkable(tab),
+        toApi: () => continueOnApi(tab),
+        toClaude: () => continueOnClaude(tab),
       });
     };
     close.onclick = async (ev) => {
@@ -1925,6 +2007,11 @@ function renderTabBar() {
 
 // account chip next to a claude tab's name — only once there is a choice
 function acctChip(tab) {
+  if (tab.apiAgent) {
+    const c = el('span', 'acct-pill endpoint', '$ API credit');
+    c.title = 'Runs headless on your API key (claude -p), paid from the API credit. Right-click → Continue on Claude subscription moves it back.';
+    return c;
+  }
   if (!tab.isClaude || !multiAccount()) return null;
   if (tab.switching) {
     const c = el('span', 'acct-pill switching', 'switching…');
@@ -2151,6 +2238,7 @@ export function snapshot() {
     model: t.model || null, // chosen/switched model; null = claude's default
     modelSwitch: Boolean(t.modelSwitch), // /model switch with no reply since: the resume adds --model
     cloudTab: t.cloudTab || null, // ☁ cloud tab (plain): restored as a plain tab with the same note
+    apiAgent: t.apiAgent || null, // $ API agent tab: restored by starting its CLI with --resume
   }));
 }
 

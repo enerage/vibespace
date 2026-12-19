@@ -1507,6 +1507,7 @@ function lastApiErrorText(jsonlPath, maxBytes = 256 * 1024) {
 
 module.exports = {
   LOGIN,
+  encrypt, // DPAPI hex blob of a secret (main/apiagent.cjs stores its key with it)
   LIMIT_TEXT_RE,
   DECRYPT_PS,
   ROOM_MAX_PCT,

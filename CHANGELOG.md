@@ -5,17 +5,19 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
 ## [Unreleased]
 
 ### Added
-- **An agent on an Anthropic API key, for days when every subscription is
-  out** (`scripts/api-agent.cjs`, temporary). Run it in a New terminal tab:
-  `node D:\Repositories\VibeSpace\scripts\api-agent.cjs` (`--resume <id>`
-  continues a conversation, `--model sonnet`, `--budget 20`). It runs Claude
-  Code headless (`claude -p`), because the monthly API credit of a Max/Ultra
-  plan pays for that but not for interactive Claude Code: tested 2026-12-19,
-  an interactive session on the key got "Credit balance too low", the
-  headless one worked. The key is saved once with `--set-key` (encrypted for
-  this Windows user). Conversations land in the normal place, so
-  `claude --resume <id>` continues them on a subscription later. Shows each
-  step and the running cost; no tab lights, phone control or connectors.
+- **Agents on your plan's API credit, for when every subscription is out**
+  (Windows). ⚙ → + Add account → **Claude API key** saves the key (encrypted
+  for this Windows user). Then **+ ▾ → New agent on API credit** opens an
+  agent tab marked "$ API credit", and a normal agent's right-click menu has
+  **Continue on API credit**: the same conversation continues there. Its menu
+  has **Continue on Claude subscription** to go back once a subscription has
+  room again, and a restart resumes it like any agent. Why headless: the
+  monthly API credit of a Max/Ultra plan pays for Claude Code run headless
+  (`claude -p`, Anthropic's Agent SDK) but not for interactive Claude Code:
+  tested 2026-12-19, an interactive session on the key got "Credit balance
+  too low", the headless one worked. These tabs show each step and the
+  running cost, but no tab lights, phone control or claude.ai connectors, and
+  risky actions are refused instead of asked (auto mode).
 
 ### Fixed
 - **Picking "Default" in a z.ai tab no longer changes the model of your

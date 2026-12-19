@@ -43,6 +43,7 @@ const attention = require('./attention.cjs');
 const bgagents = require('./bgagents.cjs');
 const presence = require('./presence.cjs');
 const accounts = require('./accounts.cjs');
+const apiagent = require('./apiagent.cjs');
 const usageprobe = require('./usageprobe.cjs');
 const launchqueue = require('./launchqueue.cjs');
 const taskbadge = require('./taskbadge.cjs');
@@ -1385,6 +1386,12 @@ function initIpc() {
   ipcMain.handle('accounts:presets', () => accounts.presets());
   ipcMain.handle('accounts:addPreset', (e, presetId, label, apiKey, models) => accounts.addPreset(String(presetId || ''), label, apiKey, { models }));
   ipcMain.handle('accounts:remove', (e, id) => accounts.remove(String(id || '')));
+  // API agent (headless claude on an API key, main/apiagent.cjs): the key
+  // stays in main; the renderer gets only the typed command line
+  ipcMain.handle('apiagent:state', () => apiagent.state());
+  ipcMain.handle('apiagent:setKey', (e, key) => apiagent.setKey(key));
+  ipcMain.handle('apiagent:clearKey', () => apiagent.clearKey());
+  ipcMain.handle('apiagent:command', (e, opts) => apiagent.command({ resume: opts && opts.resume, model: opts && opts.model }));
   ipcMain.handle('accounts:rename', (e, id, label) => accounts.rename(String(id || ''), label));
   ipcMain.handle('accounts:move', (e, id, delta) => accounts.move(String(id || ''), delta));
   ipcMain.handle('accounts:switchAll', (e, id) => accounts.switchAll(String(id || '')));

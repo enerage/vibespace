@@ -168,7 +168,7 @@ Key facts encoded in `main/sessions.cjs`:
 
 ## Developing VibeSpace
 
-- `npm run smoke` — 184 self-tests on Windows, 195 on macOS (2026-12-17; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
+- `npm run smoke` — 185 self-tests on Windows, 196 on macOS (2026-12-19; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
   touching main-process code, **from a normal shell**: inside a Claude pty the stripped
   PATH and nested ConPTY break the pty test (`powershell.exe` "File not found" /
   AttachConsole) — prepend System32 to PATH and give it its own console, or just use a
@@ -1164,7 +1164,18 @@ Key facts encoded in `main/sessions.cjs`:
   message with "Credit balance too low · Add funds" (Anthropic: the credit
   doesn't cover Claude Code), while `claude -p` (counted as the Agent SDK)
   answers, also with `--input-format stream-json` for a long-running session.
-  `scripts/api-agent.cjs` builds on that. Facts: the stream-json `system/init`
+  The API agent builds on that: `main/apiagent.cjs` (key + typed line),
+  `main/apiagent-cli.cjs` (the REPL), tab type `tab.apiAgent = { sessionId,
+  model }` in terms.js (never `tab.sessionId`: a restore would then type an
+  interactive claude), session id from an OSC 7777 `vibespace-api-session`
+  marker. **Running a REPL as our own exe**: electron.exe is a GUI-subsystem
+  program, so PowerShell's `& exe` does NOT wait for it (the prompt came back
+  at once and PSReadLine ate keystrokes beside it) and its fd 0 is not the
+  console (stdin EOF). Hence `Start-Process -NoNewWindow -Wait` with
+  ELECTRON_RUN_AS_NODE, and the CLI reads `\\.\CONIN$` as a tty.ReadStream
+  (API_AGENT_CONSOLE=1). claude itself is spawned detached (own hidden
+  console). A stripped pty buffer shows ConPTY's repaint as runs of blank
+  lines: screenshot before calling it a bug. Facts: the stream-json `system/init`
   line repeats every turn and carries `apiKeySource` (`ANTHROPIC_API_KEY` =
   the key really is used, even with the claude.ai login in the same
   `~/.claude`); `--permission-mode auto --permission-prompts none` lets Read

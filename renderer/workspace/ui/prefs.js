@@ -42,7 +42,7 @@ export function init(opts) {
   // Cloud sign-in per account (main/cloud.cjs) is read with them: a file check.
   let cloudReady = {}; // accountId -> { ready, email, own }
   const loadCloud = () => vs.cloudState().then((c) => { cloudReady = c || {}; }).catch(() => {});
-  const loadAccounts = () => Promise.all([vs.accountsList(), loadCloud()]).then(([st]) => renderAccounts(st)).catch(() => {});
+  const loadAccounts = () => Promise.all([vs.accountsList(), loadCloud()]).then(([st]) => renderAccounts(st)).catch(() => {}).then(renderApiKey);
   onCloudReadyChanged(() => { if (!modal.classList.contains('hidden')) loadAccounts(); });
   vs.onAccountsChanged((st) => { if (!modal.classList.contains('hidden')) renderAccounts(st); });
   const msgIn = (sel, msg) => {
@@ -61,13 +61,13 @@ export function init(opts) {
 
   // "+ Add account" panel: step 1 picks the provider, step 2 asks for one key.
   // Every secret field is emptied after each try, on Back, Cancel and close.
-  const SECRET_FIELDS = ['#acct-token', '#acct-zai-key', '#acct-ep-env'];
+  const SECRET_FIELDS = ['#acct-token', '#acct-zai-key', '#acct-ep-env', '#acct-api-key'];
   const clearSecrets = () => { for (const s of SECRET_FIELDS) $(s).value = ''; };
   const panel = $('#acct-panel');
   const showStep = (step) => {
     for (const s of panel.querySelectorAll('.acct-step')) s.classList.toggle('hidden', s.dataset.step !== step);
-    for (const s of ['#acct-error', '#acct-zai-error', '#acct-ep-error']) msgIn(s, '');
-    const first = { claude: '#acct-label', zai: '#acct-zai-key', other: '#acct-ep-label' }[step];
+    for (const s of ['#acct-error', '#acct-zai-error', '#acct-ep-error', '#acct-api-error']) msgIn(s, '');
+    const first = { claude: '#acct-label', zai: '#acct-zai-key', other: '#acct-ep-label', apikey: '#acct-api-key' }[step];
     if (first) $(first).focus();
   };
   const closePanel = () => {
@@ -165,6 +165,49 @@ export function init(opts) {
   $('#acct-zai-add-btn').onclick = addZai;
   for (const id of ['#acct-zai-label', '#acct-zai-key']) {
     $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addZai(); } });
+  }
+
+  // Claude API key (main/apiagent.cjs): one key for headless API agents. Not an
+  // account: the plan's API credit refuses interactive Claude Code.
+  if (isMac()) $('#acct-choice-apikey').classList.add('hidden');
+  const addApiKey = async () => {
+    const key = $('#acct-api-key').value.trim();
+    const errMsg = (m) => msgIn('#acct-api-error', m);
+    if (!key) { errMsg('Paste the API key'); return; }
+    errMsg('');
+    $('#acct-api-add-btn').disabled = true;
+    try {
+      const r = await vs.apiAgentSetKey(key);
+      if (r && r.ok) { added('Claude API key'); renderApiKey(); } else errMsg((r && r.error) || 'Could not save the key');
+    } catch (e) {
+      errMsg(e.message || String(e));
+    } finally {
+      $('#acct-api-key').value = ''; // it is the secret
+      $('#acct-api-add-btn').disabled = false;
+    }
+  };
+  $('#acct-api-add-btn').onclick = addApiKey;
+  $('#acct-api-key').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addApiKey(); } });
+  // its row under the accounts list: shown once a key is saved
+  async function renderApiKey() {
+    const row = $('#acct-apikey-row');
+    const st = await vs.apiAgentState().catch(() => null);
+    row.innerHTML = '';
+    row.classList.toggle('hidden', !(st && st.hasKey));
+    if (!st || !st.hasKey) return;
+    const info = el('div');
+    info.append(el('div', 'prefs-label', 'Claude API key'),
+      el('div', 'prefs-hint', `sk-ant-…${st.tail || ''} · headless agents only (+ ▾ → New agent on API credit) · paid from the API credit`));
+    const actions = el('div', 'acct-actions');
+    const rm = el('button', 'btn small ghost', '✕');
+    rm.title = 'Remove the key';
+    rm.onclick = async () => {
+      if (!(await confirmBox('Remove the Claude API key?\nIt is deleted from this PC; API agents running now keep going until they close.', { ok: 'Remove', danger: true }))) return;
+      await vs.apiAgentClearKey().catch((e) => toast('Could not remove the key: ' + (e.message || e), 'err'));
+      renderApiKey();
+    };
+    actions.append(rm);
+    row.append(info, actions);
   }
 
   // Other compatible API (advanced): label + the pasted env block, secret

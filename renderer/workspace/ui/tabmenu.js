@@ -22,18 +22,20 @@ function resumeCommand(sessionId) { return sessionId ? `claude --resume ${sessio
 
 function statusText(tab) {
   if (tab.dead) return 'exited';
+  if (tab.apiAgent) return 'API agent (headless claude on the API key)';
   if (!tab.isClaude) return 'plain terminal';
   return { working: 'working', waiting: 'waiting for you', done: 'finished its turn (idle)' }[tab.status]
     || (tab.sessionId ? 'idle' : 'starting — no conversation yet');
 }
 
-export async function openTabMenu(ev, tab, { rename, close, park, parkable }) {
+export async function openTabMenu(ev, tab, { rename, close, park, parkable, toApi, toClaude }) {
   const x = ev.clientX;
   const y = ev.clientY;
-  const sid = tab.sessionId;
+  const sid = tab.sessionId || (tab.apiAgent && tab.apiAgent.sessionId) || null;
   const noSid = 'No conversation captured yet — send a first message';
   // Park needs a saved conversation: a session id AND its transcript on disk
   const canPark = tab.isClaude && parkable ? await parkable().catch(() => false) : false;
+  const api = (tab.isClaude && toApi) || (tab.apiAgent && toClaude) ? await vs.apiAgentState().catch(() => null) : null;
   showMenu(x, y, [
     { label: 'Rename…', run: rename },
     { label: 'Agent info…', run: () => showAgentInfo(tab) },
@@ -42,6 +44,7 @@ export async function openTabMenu(ev, tab, { rename, close, park, parkable }) {
     { label: 'Copy session ID', disabled: !sid, hint: sid || noSid, run: () => copy(sid, 'Session ID') },
     { label: 'Copy resume command', disabled: !sid, hint: sid ? resumeCommand(sid) : noSid, run: () => copy(resumeCommand(sid), 'Resume command') },
     ...accountItems(tab),
+    ...apiItems(tab, { canPark, api, toApi, toClaude }),
     ...worktreeItems(tab),
     { sep: true },
     ...(tab.isClaude && park ? [{
@@ -83,6 +86,31 @@ function accountItems(tab) {
     });
   }
   return items.length ? [{ sep: true }, ...items] : [];
+}
+
+// API credit (terms.js continueOnApi / continueOnClaude): a claude tab's
+// conversation continues headless on the API key, and back
+function apiItems(tab, { canPark, api, toApi, toClaude }) {
+  if (!api || !api.supported) return [];
+  if (tab.apiAgent && toClaude) {
+    const ok = Boolean(tab.apiAgent.sessionId);
+    return [{ sep: true }, {
+      label: 'Continue on Claude subscription',
+      disabled: !ok,
+      hint: ok ? 'Stop the API agent and resume this conversation as a normal agent on your subscription' : 'No conversation yet: send a message first',
+      run: toClaude,
+    }];
+  }
+  if (!tab.isClaude || !toApi || tab.dead) return [];
+  const ok = api.hasKey && canPark;
+  return [{ sep: true }, {
+    label: 'Continue on API credit',
+    disabled: !ok,
+    hint: !api.hasKey ? 'Add the key first: ⚙ → + Add account → Claude API key'
+      : !canPark ? 'Nothing saved yet: send a message first'
+        : 'Stop this agent and continue the same conversation headless on your API key (for when the subscriptions are out). No tab lights, phone control or connectors there.',
+    run: toApi,
+  }];
 }
 
 async function moveTo(tab, a) {

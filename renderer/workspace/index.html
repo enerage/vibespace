@@ -185,6 +185,7 @@
       </div>
       <div id="acct-order-hint" class="prefs-hint">New agents start on the first available account; when one runs out, its agents continue on the next.</div>
       <div id="acct-list"></div>
+      <div id="acct-apikey-row" class="prefs-row acct-row hidden"></div>
       <div class="acct-tools"><button id="acct-open-add" class="btn small">+ Add account</button></div>
       <!-- "+ Add account": pick a provider, then paste one key (prefs.js) -->
       <div id="acct-panel" class="acct-panel hidden">
@@ -198,6 +199,10 @@
             <button type="button" class="acct-choice" data-choice="zai">
               <span class="acct-choice-title">z.ai (GLM)</span>
               <span class="acct-choice-line">GLM Coding Plan. New conversations only: a conversation never moves between Claude and GLM.</span>
+            </button>
+            <button type="button" class="acct-choice" data-choice="apikey" id="acct-choice-apikey">
+              <span class="acct-choice-title">Claude API key</span>
+              <span class="acct-choice-line">For when every subscription is out: + ▾ → New agent on API credit runs agents headless on it, paid from the API credit (Max/Ultra plans include some each month).</span>
             </button>
             <button type="button" class="acct-choice" data-choice="other">
               <span class="acct-choice-title">Other compatible API</span>
@@ -237,6 +242,20 @@
             <label>Haiku <input id="acct-zai-haiku" type="text" autocomplete="off" spellcheck="false" /></label>
           </details>
           <div id="acct-zai-error" class="acct-error hidden"></div>
+        </div>
+        <div class="acct-step hidden" data-step="apikey">
+          <button type="button" class="acct-back">← Back</button>
+          <div class="prefs-label acct-sub">Claude API key</div>
+          <ol class="acct-steps">
+            <li>At platform.claude.com, pick the organization that gets your plan's API credit, then API keys → Create key</li>
+            <li>Paste it here (sk-ant-…). It is stored encrypted for this Windows user and never shown again.</li>
+          </ol>
+          <div class="prefs-hint">The credit pays for headless Claude Code (<code>claude -p</code>) but not for normal agent tabs, so this key is only used by "New agent on API credit" and the tab menu's "Continue on API credit". No tab lights, phone control or claude.ai connectors there.</div>
+          <div class="acct-add">
+            <input id="acct-api-key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" />
+            <button id="acct-api-add-btn" class="btn small">Save key</button>
+          </div>
+          <div id="acct-api-error" class="acct-error hidden"></div>
         </div>
         <div class="acct-step hidden" data-step="other">
           <button type="button" class="acct-back">← Back</button>

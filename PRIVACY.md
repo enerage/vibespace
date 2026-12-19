@@ -37,6 +37,10 @@ you can decide before you install it.
   accounts (e.g. z.ai) are your API key plus its settings. Both are stored
   **encrypted**: Windows DPAPI (current user) in `~/.vibespace/accounts/`, or
   the macOS Keychain.
+- A Claude API key (⚙ → Claude API key, for API credit agents) is stored the
+  same way, DPAPI in `~/.vibespace/api-agent-key.dpapi`, plus its last 4
+  characters in `api-agent.json` for display. It is handed only to the
+  headless `claude` that an API credit tab starts.
 - A token is handed only to the `claude` call of the tab that uses it. For an
   endpoint account, the tab's settings file holds the key in plain text while
   that tab runs (like Claude's own `settings.json` would); it is deleted when

@@ -1873,6 +1873,47 @@ async function runSmoke(hooks = {}) {
     check('model guard: rewrites only the top-level "model" member (formatting, line ends, other keys kept)', Object.values(p).every(Boolean), JSON.stringify(p));
   }
 
+  // 22g. API agent (2026-12-19, main/apiagent.cjs): the typed PowerShell line
+  //      runs our own exe as node with the script and its args intact (a quote
+  //      in the path too), ELECTRON_RUN_AS_NODE only for the call; bad session
+  //      ids / model names are refused; macOS: not offered
+  {
+    const aa = require('./apiagent.cjs');
+    if (process.platform === 'win32') {
+      const os = require('node:os');
+      const { execFileSync } = require('node:child_process');
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vs-api'agent-"));
+      const script = path.join(dir, 'fake-cli.cjs');
+      fs.writeFileSync(script, "process.stdout.write(JSON.stringify({ args: process.argv.slice(2), run: process.env.ELECTRON_RUN_AS_NODE || null }))");
+      const sid = '0b5c2a3e-1111-4222-8333-944445555666';
+      const line = aa.command({ resume: sid, model: 'sonnet' }, process.execPath, script);
+      let got = null;
+      let after = 'x';
+      try {
+        const out = execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+          ['-NoProfile', '-NonInteractive', '-Command', line + "; '|AFTER=' + [string]$env:ELECTRON_RUN_AS_NODE"], { encoding: 'utf8', timeout: 30000, windowsHide: true });
+        const m = /^(\{.*\})\s*\|AFTER=(.*)$/s.exec(out.trim());
+        if (m) { got = JSON.parse(m[1]); after = m[2].trim(); }
+      } catch {}
+      const throws = (o) => { try { aa.command(o, process.execPath, script); return false; } catch { return true; } };
+      const r = {
+        args: Boolean(got) && JSON.stringify(got.args) === JSON.stringify(['--resume', sid, '--model', 'sonnet']),
+        runAsNode: Boolean(got) && got.run === '1',
+        clearedAfter: after === '',
+        badSession: throws({ resume: 'x; calc' }) && throws({ resume: '0b5c2a3e-1111-4222-8333-94444555566' }),
+        badModel: throws({ model: "opus'; calc" }) && !throws({ model: 'opus[1m]' }),
+        noArgs: !aa.command({}, 'C:\\a b\\x.exe', 'C:\\s.cjs').includes('--'),
+        state: aa.state().supported === true,
+      };
+      fs.rmSync(dir, { recursive: true, force: true });
+      check('API agent: typed line runs our exe as node with intact args, ELECTRON_RUN_AS_NODE only for the call, bad ids refused', Object.values(r).every(Boolean), JSON.stringify(r));
+    } else {
+      let threw = false;
+      try { aa.command({}); } catch { threw = true; }
+      check('API agent: not offered on macOS', aa.state().supported === false && threw);
+    }
+  }
+
   // 22e. Send to cloud (0.6.58): the typed line runs the REAL claude through
   //      Process.Start with a command line built by crtQuote, so a task with
   //      quotes / # / $ / line breaks arrives as ONE unchanged argument (checked
