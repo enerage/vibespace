@@ -60,6 +60,56 @@ function inputStream() {
   return process.stdin;
 }
 
+// Pastes. Every line break in pasted text reached readline as Enter, so the
+// first line went to the agent on its own and the rest printed "still
+// working" lines (2026-12-19, "I tried to paste and got a lot of new lines").
+// A paste is kept whole: bracketed paste (ESC[200~ … ESC[201~) when the
+// terminal sends it, else a burst (a chunk with a line break and more text
+// after it, plus whatever follows within 40 ms). Multi-line text becomes a
+// placeholder in the prompt, "[pasted #1 · 12 lines]", and goes out in full
+// when you press Enter, like Claude Code's own "[Pasted text #1]".
+const PASTE_RE = /\[pasted #(\d+) · \d+ lines\]/g;
+function pasteAware(src, onPaste) {
+  const { PassThrough } = require('node:stream');
+  const out = new PassThrough();
+  out.isTTY = Boolean(src.isTTY);
+  out.setRawMode = (m) => { if (typeof src.setRawMode === 'function') src.setRawMode(m); return out; };
+  let bracketed = false;
+  let burst = null; // pending burst text
+  let timer = null;
+  const flushBurst = () => { timer = null; const s = burst; burst = null; if (s !== null) out.write(onPaste(s)); };
+  src.on('data', (chunk) => {
+    let s = chunk.toString('utf8');
+    while (s.length) {
+      if (bracketed) {
+        const j = s.indexOf('\x1b[201~');
+        burst = (burst || '') + (j < 0 ? s : s.slice(0, j));
+        if (j < 0) return;
+        s = s.slice(j + 6);
+        bracketed = false;
+        flushBurst();
+        continue;
+      }
+      const i = s.indexOf('\x1b[200~');
+      if (i >= 0) {
+        if (i > 0) out.write(s.slice(0, i));
+        if (burst !== null) { clearTimeout(timer); flushBurst(); }
+        s = s.slice(i + 6);
+        bracketed = true;
+        burst = '';
+        continue;
+      }
+      if (burst !== null) { burst += s; clearTimeout(timer); timer = setTimeout(flushBurst, 40); return; }
+      // a typed Enter is a lone "\r"; text around a line break = pasted
+      if (/[\r\n]./.test(s)) { burst = s; timer = setTimeout(flushBurst, 40); return; }
+      out.write(s);
+      return;
+    }
+  });
+  src.on('end', () => { if (burst !== null) flushBurst(); out.end(); });
+  return out;
+}
+
 function arg(name) {
   const i = process.argv.indexOf(name);
   return i > 0 ? process.argv[i + 1] : undefined;
@@ -195,7 +245,21 @@ async function main() {
   let turnContext = 0;
   let closed = false;
   let initShown = false;
-  const rl = readline.createInterface({ input: inputStream(), output: process.stdout, prompt: C.cyan('› ') });
+  const pastes = new Map(); // n -> full pasted text, until it is sent
+  let pasteNo = 0;
+  const onPaste = (raw) => {
+    const text = raw.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+    if (!text.includes('\n')) return text; // one line: typed in as is, Enter still yours
+    pasteNo += 1;
+    pastes.set(pasteNo, text);
+    return `[pasted #${pasteNo} · ${text.split('\n').length} lines]`;
+  };
+  const rl = readline.createInterface({ input: pasteAware(inputStream(), onPaste), output: process.stdout, prompt: C.cyan('› ') });
+  // ask the terminal for bracketed paste; off again on exit, the shell sets its own
+  if (process.stdout.isTTY) {
+    process.stdout.write('\x1b[?2004h');
+    process.on('exit', () => { try { process.stdout.write('\x1b[?2004l'); } catch {} });
+  }
   const send = (obj) => { if (!closed) child.stdin.write(JSON.stringify(obj) + '\n'); };
 
   console.log(C.bold('API agent') + C.dim(` · ${process.cwd()} · model ${model}${resume ? ` · resuming ${resume}` : ''}${budget ? ` · budget $${budget}` : ''}`));
@@ -267,6 +331,15 @@ async function main() {
       if (bad) console.log(C.red(`\n${m.subtype || 'error'}${m.result ? ': ' + String(m.result).slice(0, 400) : ''}`));
       console.log(C.dim(`\n· turn done · ${m.num_turns || '?'} steps${costText}${turnContext ? ` · context ${kTokens(turnContext)}` : ''} (estimate)`));
       turnContext = 0;
+      if (queued.length && !closing && !closed) {
+        const next = queued.join('\n\n');
+        queued = [];
+        pastes.clear();
+        console.log(C.dim('(sending what you queued)'));
+        busy = true;
+        send({ type: 'user', message: { role: 'user', content: next } });
+        return;
+      }
       if (closing) child.stdin.end(); else rl.prompt();
     }
   }
@@ -275,8 +348,15 @@ async function main() {
   rl.on('close', () => { closing = true; if (!busy) child.stdin.end(); });
   let pending = [];
   let contHinted = false;
+  let queued = [];
+  const expand = (s) => s.replace(PASTE_RE, (m, n) => (pastes.has(Number(n)) ? pastes.get(Number(n)) : m));
   rl.on('line', (line) => {
-    if (busy) { console.log(C.dim('(still working: Ctrl+C stops it)')); return; }
+    if (busy) {
+      // typed (or pasted) during a turn: kept and sent when the turn ends
+      const q = expand(line).trim();
+      if (q) { queued.push(q); console.log(C.dim('(queued: sent when this turn ends · Ctrl+C stops the turn)')); }
+      return;
+    }
     if (line.endsWith('\\')) {
       pending.push(line.slice(0, -1));
       // a lone "\" looked like a hang ("… " and nothing else, 2026-12-19): say once what it does
@@ -285,8 +365,9 @@ async function main() {
       return;
     }
     pending.push(line);
-    const text = pending.join('\n').trim();
+    const text = expand(pending.join('\n')).trim();
     pending = [];
+    pastes.clear();
     if (!text) { rl.prompt(); return; }
     if (text === '/exit' || text === '/quit') { child.stdin.end(); return; }
     busy = true;
@@ -296,12 +377,13 @@ async function main() {
   rl.on('SIGINT', () => {
     if (busy) {
       send({ type: 'control_request', request_id: `int-${Date.now()}`, request: { subtype: 'interrupt' } });
+      if (queued.length) { queued = []; console.log(C.dim('\n(queued message dropped)')); }
       console.log(C.dim('\n(stopping the turn…)'));
       if (Date.now() - lastSigint < 2000) child.kill();
       lastSigint = Date.now();
       return;
     }
-    if (pending.length) { pending = []; console.log(C.dim('\n(dropped)')); rl.prompt(); return; }
+    if (pending.length || rl.line) { pending = []; pastes.clear(); rl.line = ''; rl.cursor = 0; console.log(C.dim('\n(dropped)')); rl.prompt(); return; }
     child.stdin.end();
   });
   rl.prompt();

@@ -1185,7 +1185,11 @@ Key facts encoded in `main/sessions.cjs`:
   restores it from the transcript's last `{"type":"cost-state","totalCostUSD"}`
   line (earlier subscription turns included): a 4.53 $ turn on a 610k-token
   conversation printed 279.68 $. The CLI subtracts that base (read from the
-  transcript tail at start) and shows per-turn deltas.
+  transcript tail at start) and shows per-turn deltas. **Pastes**: every line
+  break of a paste reached readline as Enter. ConPTY passes `ESC[?2004h`
+  through to xterm, so bracketed paste works; a burst heuristic (a chunk with a
+  line break followed by more text, +40 ms) covers terminals without it.
+  Verified in a real ConPTY: both become one `[pasted #n · k lines]` placeholder.
 - **`/sync-docs` skill** (`.claude/skills/sync-docs`): the "update all docs" ritual —
   CHANGELOG/DECISIONS/CLAUDE/TODO/README + agent memory, docs only. Copy the skill
   folder into any repo that should join the ritual. (A 📨 broadcast button existed

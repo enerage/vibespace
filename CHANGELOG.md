@@ -22,7 +22,11 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
   `\` looked like a hang), and Ctrl+C drops lines typed so far. Each turn
   shows its own estimated cost and the conversation's size; a resumed
   conversation used to show its whole history's cost as "this run" ($279.68
-  for a turn that cost about $4.53).
+  for a turn that cost about $4.53). **Pasting works:** multi-line text used
+  to be sent line by line (the first line went to the agent alone, the rest
+  printed "still working"); now it shows as `[pasted #1 · 12 lines]` in the
+  prompt and goes out whole when you press Enter. Anything typed while the
+  agent works is queued and sent when its turn ends.
 
 ### Fixed
 - **Picking "Default" in a z.ai tab no longer changes the model of your
