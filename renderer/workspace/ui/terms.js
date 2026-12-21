@@ -123,8 +123,9 @@ function resolveAccount(saved, savedAt = 0, family = null) {
   const list = (accountsState && accountsState.accounts) || [];
   const same = list.find(x => ofFamily(x) && accountUsable(x));
   if (same) return same.id;
-  if (ofFamily(a)) return a.id;
-  const any = list.find(ofFamily);
+  // all out: the saved one or any of that family, but never a paused one
+  if (ofFamily(a) && !a.paused) return a.id;
+  const any = list.find(x => ofFamily(x) && !x.paused);
   if (any) return any.id;
   return family === 'anthropic' ? 'login' : null;
 }
@@ -893,7 +894,7 @@ function newAgentOnItems() {
   for (const a of accountsState.accounts) {
     const ok = accountUsable(a);
     const kind = a.kind === 'endpoint' ? (a.host || 'endpoint') : a.kind === 'token' ? 'token' : 'logged in';
-    const why = ok ? '' : isExhausted(a) ? ' · out of usage' : a.note ? ` · ${a.note}` : ' · unavailable';
+    const why = ok ? '' : a.paused ? ' · paused' : isExhausted(a) ? ' · out of usage' : a.note ? ` · ${a.note}` : ' · unavailable';
     items.push({
       label: a.label,
       meta: kind + why,

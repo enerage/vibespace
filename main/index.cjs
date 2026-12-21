@@ -1386,6 +1386,7 @@ function initIpc() {
   ipcMain.handle('accounts:presets', () => accounts.presets());
   ipcMain.handle('accounts:addPreset', (e, presetId, label, apiKey, models) => accounts.addPreset(String(presetId || ''), label, apiKey, { models }));
   ipcMain.handle('accounts:remove', (e, id) => accounts.remove(String(id || '')));
+  ipcMain.handle('accounts:setPaused', (e, id, on) => accounts.setPaused(String(id || ''), Boolean(on)));
   // API agent (headless claude on an API key, main/apiagent.cjs): the key
   // stays in main; the renderer gets only the typed command line
   ipcMain.handle('apiagent:state', () => apiagent.state());

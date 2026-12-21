@@ -77,6 +77,7 @@ contextBridge.exposeInMainWorld('vs', {
   accountsPresets: () => ipcRenderer.invoke('accounts:presets'),
   accountsAddPreset: (presetId, label, apiKey, models) => ipcRenderer.invoke('accounts:addPreset', presetId, label, apiKey, models),
   accountsRemove: (id) => ipcRenderer.invoke('accounts:remove', id),
+  accountsSetPaused: (id, on) => ipcRenderer.invoke('accounts:setPaused', id, on),
   apiAgentState: () => ipcRenderer.invoke('apiagent:state'),
   apiAgentSetKey: (key) => ipcRenderer.invoke('apiagent:setKey', key),
   apiAgentClearKey: () => ipcRenderer.invoke('apiagent:clearKey'),

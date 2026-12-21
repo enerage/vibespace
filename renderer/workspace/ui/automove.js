@@ -75,6 +75,7 @@ export function roomText(a, nowMs = Date.now()) {
   if (!a) return '';
   if (a.blockedBy === 'out') return `out until ${resetText(a.roomAt, nowMs)}`;
   if (a.blockedBy === 'unavailable') return 'unavailable';
+  if (a.blockedBy === 'paused') return 'paused';
   if (a.blockedBy === '5h' || a.blockedBy === '7d') return `${a.blockedBy} full` + (a.roomAt ? ` until ${resetText(a.roomAt, nowMs)}` : '');
   if (a.kind === 'endpoint') return 'manual order';
   if (a.weeklyResetAt) return `resets ${resetText(a.weeklyResetAt, nowMs)} · ${Math.round(100 - (a.weeklyPct || 0))} % left`;

@@ -79,8 +79,8 @@ function accountItems(tab) {
     if (a.id === cur || (a.family || 'anthropic') !== fam) continue;
     const out = Boolean(a.exhaustedUntil && a.exhaustedUntil > Date.now());
     items.push({
-      label: `Continue on ${a.label}` + (out ? ` (out until ${untilText(a.exhaustedUntil)})` : ''),
-      disabled: out || Boolean(tab.switching),
+      label: `Continue on ${a.label}` + (a.paused ? ' (paused)' : out ? ` (out until ${untilText(a.exhaustedUntil)})` : ''),
+      disabled: out || Boolean(a.paused) || Boolean(tab.switching),
       hint: a.kind === 'token' ? 'Resume this conversation on that account (there: no phone control, no claude.ai connectors like Sheets/Docs/Chrome)' : 'Resume this conversation on that account',
       run: () => moveTo(tab, a),
     });

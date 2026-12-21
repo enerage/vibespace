@@ -328,8 +328,9 @@ export function init(opts) {
       edit.onclick = rename;
       nameLine.append(name, edit);
       const out = a.exhaustedUntil && a.exhaustedUntil > Date.now();
+      const paused = Boolean(a.paused);
       // not logged in (the /login of someone with only an endpoint), no blob…
-      const missing = !out && a.available === false && !a.exhaustedUntil;
+      const missing = !out && !paused && a.available === false && !a.exhaustedUntil;
       const hint = el('div', 'prefs-hint');
       const kindText = a.kind === 'login' ? 'logged in · phone control · connectors'
         : a.kind === 'endpoint' && a.preset === 'zai' ? ['z.ai GLM', a.models && a.models.opus, 'new conversations only', 'no phone'].filter(Boolean).join(' · ')
@@ -339,7 +340,7 @@ export function init(opts) {
         hint.append(el('span', 'acct-out', a.note === 'not logged in' ? 'not logged in on this PC' : 'unavailable'));
       } else {
         hint.append(el('span', '', kindText), document.createTextNode(' · '));
-        const status = el('span', out || missing ? 'acct-out' : '', out ? `out until ${untilText(a.exhaustedUntil)}` : missing ? 'unavailable' : 'available');
+        const status = el('span', out || missing || paused ? 'acct-out' : '', paused ? 'paused: not used until you resume it' : out ? `out until ${untilText(a.exhaustedUntil)}` : missing ? 'unavailable' : 'available');
         if (out && a.reason) status.title = a.reason;
         hint.append(status);
       }
@@ -378,14 +379,23 @@ export function init(opts) {
       if (st.accounts.length >= 2) {
         const all = el('button', 'btn small ghost', 'Move all here');
         all.title = auto ? AUTO_OFF_HINT
+          : paused ? 'This account is paused'
           : out ? 'This account is out of usage right now'
           : missing ? 'This account is unavailable on this PC'
             : 'Make this the first choice and move every open agent to it, in all workspaces.\nIdle agents move now, one at a time. Busy ones move when their turn ends. Nothing is interrupted.'
               + '\nOnly agents of the same provider move: a conversation never moves between Claude and an API endpoint.';
-        all.disabled = Boolean(auto || out || missing);
+        all.disabled = Boolean(auto || out || missing || paused);
         all.onclick = () => act(vs.accountsSwitchAll(a.id));
         actions.append(all);
       }
+      // pause = keep the account and its key, but nothing picks it until resumed
+      const pz = el('button', 'btn small ghost', paused ? 'Resume' : 'Pause');
+      pz.title = paused
+        ? 'Use this account again: new agents, the automatic order and the limit switch may pick it'
+        : "Keep this account but stop using it: no new agent, move or limit switch picks it until you resume it. Agents already on it keep going; with the automatic order on, idle ones move off it."
+          + '\nNothing is deleted.';
+      pz.onclick = () => act(vs.accountsSetPaused(a.id, !paused));
+      actions.append(pz);
       const up = el('button', 'btn small ghost', '↑');
       up.title = auto ? AUTO_OFF_HINT : 'Prefer this account';
       up.disabled = auto || i === 0;

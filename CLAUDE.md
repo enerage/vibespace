@@ -661,6 +661,14 @@ Key facts encoded in `main/sessions.cjs`:
     stale, a later reset is a new window, a passed one is dropped. `seedLimits`
     merges limits.json too (windows still on older code keep writing stale
     values until they restart).
+  - **Paused accounts** (2026-12-21, `accounts.setPaused`, own file
+    `<dataRoot>/accounts-paused.json` `{ paused: { id: at } }` so older main
+    code can't erase it): `usable()` is false (pick, the limit switch, the
+    launch queue), `rankRows` gives `blockedBy: 'paused'` and ranks it after
+    unavailable ones, `defaultPick` skips it and returns null rather than an
+    endpoint when every Claude account is paused, state rows carry
+    `paused` + `note: 'paused'`; the renderer's `resolveAccount` never falls
+    back onto a paused account. Removing an account drops its pause.
   - **Automatic order** (0.6.53, `accounts.rankRows` pure + `ui/automove.js`
     pure): Claude accounts ranked by has-room, then soonest WEEKLY reset
     (a passed reset is projected forward by 7 d and its % reads 0), unknown

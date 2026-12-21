@@ -2605,6 +2605,7 @@ async function runSmoke(hooks = {}) {
         unknownAfterKnown: unknown.ranked.join() === 'k,u1,u2',
         endpointsKeepSlots: mixed.ranked.join() === 'z1,main,z2,login' && mixed.info.z1.weeklyResetAt === null,
         outAndUnavailableLast: out.ranked.join() === 'k,o,x' && out.info.o.blockedBy === 'out' && out.info.x.blockedBy === 'unavailable',
+        pausedLast: (() => { const r = acc.rankRows([row('p', { seven_day: w(5, mon) }, { paused: true }), row('x', null, { usable: false }), row('k', { seven_day: w(40, thu) })], T); return r.ranked.join() === 'k,x,p' && r.info.p.blockedBy === 'paused' && !r.info.p.room; })(),
         weekFull: acc.rankRows([row('a', { seven_day: w(96, mon) }), row('b', { seven_day: w(10, thu) })], T).ranked.join() === 'b,a',
         nextChange: acc._nextRankChange(capped, T) === (S(T) + 2 * 3600) * 1000,
       };
@@ -2755,6 +2756,17 @@ async function runSmoke(hooks = {}) {
       st.allOut = acc.pick() === null && acc.state().pick !== null && acc.familyOf(acc.state().pick) === 'anthropic';
       acc.clear(id2);
       st.cleared = acc.pick() === id2;
+      // paused: kept, never picked; with the login out a new agent's default is
+      // still the (out) login, never the paused account; resume = pickable again
+      acc.setPaused(id2, true);
+      const sp = acc.state();
+      const row2 = sp.accounts.find(a => a.id === id2);
+      st.paused = acc.pick('login') === null && row2.paused === true && row2.available === false && row2.note === 'paused' && acc.isPaused(id2);
+      acc.markExhausted('login', t0 + 3600e3, 'weekly limit');
+      st.pausedNotDefault = acc.state().pick === 'login' && acc.pick() === null;
+      acc.clear('login');
+      acc.setPaused(id2, false);
+      st.resumed = acc.pick('login') === id2 && acc.state().accounts.find(a => a.id === id2).paused === false;
       acc.clear('login');
       // early recovery (claude.ai "reset limits"): only a turn that STARTED after
       // the limit evidence clears the mark

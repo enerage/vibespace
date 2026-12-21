@@ -274,7 +274,7 @@ function hasClaudeAccount() {
 }
 
 function usable(d, id, now) {
-  if (!d.accounts[id] || isExhausted(d, id, now)) return false;
+  if (!d.accounts[id] || isExhausted(d, id, now) || isPaused(id)) return false;
   if (id === LOGIN) return loggedIn();
   // a token/endpoint account whose blob is gone could never start: skip it
   if (process.platform === 'darwin') return keychain.exists(serviceIn(d, id), keychain.ACCOUNT);
@@ -307,6 +307,31 @@ const familyOf = (id) => familyIn(read(), id);
 // accounts.json without keys it doesn't know (same reason as accounts-switch.json).
 const ROOM_MAX_PCT = 95; // a window at or above this % = no room
 const WEEK_S = 7 * 86400;
+// Paused accounts (2026-12-21, "disable it for now, don't delete it"): kept with
+// their key, but nothing picks them (new agents, the automatic order, the
+// limit switch, the launch queue, "Continue on"). Own file, machine-wide.
+const pausedFile = () => path.join(U.dataRoot(), 'accounts-paused.json');
+let pausedCache = null; // { key, value: { id: at } }
+function readPaused() {
+  const key = fileKey(pausedFile());
+  if (pausedCache && pausedCache.key === key) return pausedCache.value;
+  const j = key || fs.existsSync(pausedFile() + '.bak') ? U.readJson(pausedFile(), null) : null;
+  const value = j && j.paused && typeof j.paused === 'object' && !Array.isArray(j.paused) ? j.paused : {};
+  pausedCache = { key, value };
+  return value;
+}
+const isPaused = (id) => Boolean(id && readPaused()[id]);
+function setPaused(id, on) {
+  const d = read();
+  if (!d.accounts[id]) return state();
+  const next = { ...readPaused() };
+  if (on) next[id] = Date.now(); else delete next[id];
+  writeFile(pausedFile(), { paused: next });
+  pausedCache = null;
+  logger.info(`accounts: ${on ? 'paused' : 'resumed'} ${id}`);
+  return state();
+}
+
 const autoFile = () => path.join(U.dataRoot(), 'accounts-auto.json');
 let autoCache = null; // { key, value }
 function readAuto() {
@@ -363,7 +388,8 @@ function rankRows(rows, now = Date.now()) {
     const w5 = r.family === 'anthropic' ? fiveWindow(lim.five_hour, nowS) : null;
     let blockedBy = null;
     let roomAt = null;
-    if (exhausted) { blockedBy = 'out'; roomAt = r.exhaustedUntil / 1000; }
+    if (r.paused) blockedBy = 'paused';
+    else if (exhausted) { blockedBy = 'out'; roomAt = r.exhaustedUntil / 1000; }
     else if (!r.usable) blockedBy = 'unavailable';
     else {
       const full = [];
@@ -395,8 +421,9 @@ function rankRows(rows, now = Date.now()) {
       const d = inf(A.weeklyResetAt) - inf(B.weeklyResetAt);
       if (d) return d;
     } else {
-      const ua = A.blockedBy === 'unavailable', ub = B.blockedBy === 'unavailable';
-      if (ua !== ub) return ua ? 1 : -1;
+      const last = (x) => (x.blockedBy === 'paused' ? 2 : x.blockedBy === 'unavailable' ? 1 : 0);
+      const ua = last(A), ub = last(B);
+      if (ua !== ub) return ua - ub;
       const d = inf(A.roomAt) - inf(B.roomAt);
       if (d) return d;
     }
@@ -417,6 +444,7 @@ function rankInputs(d, now) {
       id,
       family: familyIn(d, id),
       usable: usable(d, id, now),
+      paused: isPaused(id),
       exhaustedUntil: isExhausted(d, id, now) ? d.exhausted[id].until : null,
       limits: (reading && reading.limits) || null,
     };
@@ -430,6 +458,7 @@ function rankReason(i) {
   const t = (s) => new Date(s * 1000).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
   if (i.blockedBy === 'out') return `out until ${t(i.roomAt)}`;
   if (i.blockedBy === 'unavailable') return 'unavailable';
+  if (i.blockedBy === 'paused') return 'paused';
   if (i.blockedBy) return `${i.blockedBy} full` + (i.roomAt ? ` until ${t(i.roomAt)}` : '');
   if (i.weeklyResetAt) return `resets ${t(i.weeklyResetAt)} · ${Math.round(100 - (i.weeklyPct || 0))} % left`;
   return 'no reading yet';
@@ -488,8 +517,12 @@ function defaultPick(now = Date.now()) {
   if (withRoom) return withRoom;
   const d = read();
   const order = readAuto() ? rankRows(rankInputs(d, now), now).ranked : d.order;
-  const claude = order.find(id => familyIn(d, id) === 'anthropic' && present(d, id));
-  return claude || pick(null, now);
+  const claude = order.filter(id => familyIn(d, id) === 'anthropic' && present(d, id));
+  const unpaused = claude.find(id => !isPaused(id));
+  if (unpaused) return unpaused;
+  // every Claude account paused: no automatic pick, and never an endpoint
+  // instead (that fallback is for a PC with no Claude account at all)
+  return claude.length ? null : pick(null, now);
 }
 
 function state(now = Date.now()) {
@@ -519,8 +552,10 @@ function state(now = Date.now()) {
       fiveResetAt: r.info[id].fiveResetAt,
       blockedBy: r.info[id].blockedBy,
       roomAt: r.info[id].roomAt,
+      paused: isPaused(id),
     };
     if (id === LOGIN && !loggedIn()) row.note = 'not logged in';
+    else if (row.paused) row.note = 'paused';
     if (a.kind === 'endpoint') {
       row.host = hostOf(a.baseUrl);
       row.baseUrl = a.baseUrl;
@@ -1202,6 +1237,7 @@ function remove(id) {
     delete d.limits[id];
     d.order = d.order.filter(x => x !== id);
   });
+  if (isPaused(id)) setPaused(id, false);
   try { fs.rmSync(blob, { force: true }); } catch {}
   if (service && !keychain.remove(service)) logger.warn(`accounts: ${id} Keychain item not removed (${keychain.lastError() || '?'})`);
   logger.info(`accounts: removed ${id}`);
@@ -1339,7 +1375,7 @@ let lastKey = null;
 let rankTimer = null;
 // limits.json = the /login's reading (claudefeed, or the usage probe filling a "—")
 const limitsFile = () => path.join(U.dataRoot(), 'limits.json');
-const watchKey = () => `${statKey()}|${fileKey(switchFile())}|${fileKey(autoFile())}|${fileKey(limitsFile())}`;
+const watchKey = () => `${statKey()}|${fileKey(switchFile())}|${fileKey(autoFile())}|${fileKey(limitsFile())}|${fileKey(pausedFile())}`;
 function emit() {
   const s = state();
   for (const fn of listeners) { try { fn(s); } catch (e) { logger.warn('accounts listener: ' + e.message); } }
@@ -1371,6 +1407,7 @@ function onChange(fn) {
   fs.watchFile(endpointsFile(), { interval: 1000 }, onFileChange); // an endpoint rename touches only this one
   fs.watchFile(switchFile(), { interval: 1000 }, onFileChange);
   fs.watchFile(autoFile(), { interval: 1000 }, onFileChange);
+  fs.watchFile(pausedFile(), { interval: 1000 }, onFileChange);
   fs.watchFile(limitsFile(), { interval: 1000 }, onFileChange);
   try { armRankTimer(state()); } catch (e) { logger.warn('accounts rank timer: ' + e.message); }
 }
@@ -1507,6 +1544,8 @@ function lastApiErrorText(jsonlPath, maxBytes = 256 * 1024) {
 
 module.exports = {
   LOGIN,
+  setPaused,
+  isPaused,
   encrypt, // DPAPI hex blob of a secret (main/apiagent.cjs stores its key with it)
   LIMIT_TEXT_RE,
   DECRYPT_PS,

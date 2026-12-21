@@ -5,6 +5,11 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
 ## [Unreleased]
 
 ### Added
+- **Pause an account without deleting it** (⚙ → Accounts → Pause / Resume).
+  A paused account keeps its key, but nothing picks it: not new agents, the
+  automatic order, the limit switch, scheduled launches or "Continue on". It
+  shows "paused" in ⚙ and in + ▾ → New agent on. Agents already on it keep
+  going; with the automatic order on, idle ones move to an account with room.
 - **Agents on your plan's API credit, for when every subscription is out**
   (Windows). ⚙ → + Add account → **Claude API key** saves the key (encrypted
   for this Windows user). Then **+ ▾ → New agent on API credit** opens an
