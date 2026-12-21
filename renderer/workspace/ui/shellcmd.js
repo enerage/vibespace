@@ -9,6 +9,20 @@ const HOST_PLATFORM = (globalThis.vs && globalThis.vs.platform)
 // A PowerShell single-quoted literal. Inside one only quote characters are
 // special, and PowerShell counts the typographic ones (‘ ’ ‚ ‛) as quotes too:
 // doubling each one escapes it.
+// --model for a RESUMED conversation (terms.js claudeCommand): the tab's alias
+// (+ [1m] when the default has it), else the user's default; null = none (a
+// pinned exact id or an API endpoint conversation keeps its own model)
+const MODEL_ARG_RE = /^[A-Za-z0-9._:-]{1,80}(\[1m\])?$/i;
+export function resumeModelFor(tabModel, family, dflt) {
+  if (family && family !== 'anthropic') return null;
+  if (tabModel) {
+    if (!['opus', 'sonnet', 'haiku', 'fable'].includes(String(tabModel).toLowerCase())) return null;
+    const oneM = /\[1m\]$/i.test(dflt || '');
+    return `${tabModel}${oneM ? '[1m]' : ''}`;
+  }
+  return dflt && MODEL_ARG_RE.test(dflt) ? dflt : null;
+}
+
 export function psQuote(s) {
   return "'" + String(s).replace(/['‘’‚‛]/g, (q) => q + q) + "'";
 }

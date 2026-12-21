@@ -1466,6 +1466,16 @@ function initIpc() {
 
   // misc
   ipcMain.handle('util:claudeVersion', () => updater.claudeVersion());
+  // the user's default model (~/.claude/settings.json "model"): a resumed Claude
+  // conversation gets it as --model, or claude keeps its old model forever
+  ipcMain.handle('util:claudeDefaultModel', () => {
+    try {
+      const dir = process.env.CLAUDE_CONFIG_DIR || path.join(require('node:os').homedir(), '.claude');
+      const j = U.readJson(path.join(dir, 'settings.json'), null);
+      const m = j && typeof j.model === 'string' ? j.model.trim() : '';
+      return /^[A-Za-z0-9._:-]{1,80}(\[1m\])?$/i.test(m) ? m : null;
+    } catch { return null; }
+  });
   ipcMain.handle('util:openLogs', () => { shell.openPath(logger.logsDir()); return true; });
   // which attention events toast — machine-wide (main/notifyprefs.cjs)
   ipcMain.handle('notify:get', () => notifyprefs.get());

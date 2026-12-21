@@ -111,6 +111,7 @@ contextBridge.exposeInMainWorld('vs', {
   onRestartAll: (cb) => ipcRenderer.on('app:restartAll', () => cb()),
   ptyBusy: (wsId) => ipcRenderer.invoke('pty:busy', wsId),
   claudeVersion: () => ipcRenderer.invoke('util:claudeVersion'),
+  claudeDefaultModel: () => ipcRenderer.invoke('util:claudeDefaultModel'),
   openLogs: () => ipcRenderer.invoke('util:openLogs'),
   notifyGet: () => ipcRenderer.invoke('notify:get'),
   notifySet: (patch) => ipcRenderer.invoke('notify:set', patch),

@@ -1873,6 +1873,21 @@ async function runSmoke(hooks = {}) {
     check('model guard: rewrites only the top-level "model" member (formatting, line ends, other keys kept)', Object.values(p).every(Boolean), JSON.stringify(p));
   }
 
+  // 22i. A resumed Claude conversation follows the default model (2026-12-21):
+  //      claude --resume keeps the conversation's old model otherwise
+  {
+    const tm = await import(require('node:url').pathToFileURL(path.join(U.ROOT, 'renderer', 'workspace', 'ui', 'shellcmd.js')).href).catch((e) => ({ err: e.message }));
+    const f = tm.resumeModelFor;
+    const c = typeof f !== 'function' ? { loaded: tm.err || 'no export' } : {
+      dflt: f(null, 'anthropic', 'opus[1m]') === 'opus[1m]',
+      aliasGets1m: f('opus', 'anthropic', 'opus[1m]') === 'opus[1m]' && f('sonnet', 'anthropic', 'opus') === 'sonnet',
+      pinnedKeeps: f('claude-opus-5-5', 'anthropic', 'opus[1m]') === null,
+      endpointKeeps: f(null, 'endpoint:api.z.ai', 'opus[1m]') === null,
+      noDefault: f(null, 'anthropic', null) === null && f(null, 'anthropic', 'bad model;x') === null,
+    };
+    check('resume follows the default model (alias + [1m], pinned ids and endpoints keep theirs)', Object.values(c).every(v => v === true), JSON.stringify(c));
+  }
+
   // 22h. Restart all (2026-12-21, main/restartall.cjs): a window restarts only
   //      for a request newer than its start and younger than 2 min that lists
   //      it, after index × 4 s; open workspaces come from fresh board files

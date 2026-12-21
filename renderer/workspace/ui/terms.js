@@ -7,7 +7,7 @@ import * as parked from './parked.js';
 import * as cloud from './cloud.js';
 import * as inputsel from './inputsel.js';
 import * as automove from './automove.js';
-import { setupPrefix, setupLines, bgRefusal, exitBlocked, clearLineKeys, JOB_ID, cloudSendLine, teleportLine, cloudLoginLine, cloudSession, signInUrl, shortTask, CLOUD_ID, shQuote } from './shellcmd.js';
+import { resumeModelFor, setupPrefix, setupLines, bgRefusal, exitBlocked, clearLineKeys, JOB_ID, cloudSendLine, teleportLine, cloudLoginLine, cloudSession, signInUrl, shortTask, CLOUD_ID, shQuote } from './shellcmd.js';
 
 // terminal tabs: each hosts a PowerShell pty; "claude" tabs run Claude Code and
 // get their session id tracked (main process) so they can be resumed after updates.
@@ -248,6 +248,19 @@ function watchExit(tab, chunk) {
 export const MODEL_ALIASES = ['opus', 'sonnet', 'haiku'];
 // typed into PowerShell unquoted: one plain word or nothing
 const cleanModel = (m) => (typeof m === 'string' && /^[A-Za-z0-9._:-]{1,80}$/.test(m) ? m : null);
+
+// A RESUME keeps the conversation's own model: `claude --resume <id>` came
+// back on Opus 5.5 after the default (`opus[1m]`) had become Opus 5.6, and a
+// resume with --model sticks for later resumes too (verified 2026-12-21,
+// claude 2.1.354, -p: 5.5 → resume 5.5 → resume --model opus[1m] 5.6 → resume
+// 5.6). So a resumed CLAUDE conversation gets --model: the tab's own alias
+// (with [1m] when the default has it), else the user's default model from
+// ~/.claude/settings.json. An exact id the user pinned (claude-…) and API
+// endpoint conversations keep their own. Same model as before = no change
+// (the prompt cache stays valid); a new one re-reads the context once.
+let defaultModel = null; // ~/.claude/settings.json "model", refreshed every minute
+const refreshDefaultModel = () => vs.claudeDefaultModel().then((m) => { defaultModel = m || null; }).catch(() => {});
+
 // a feed model id → the tab's model value: the alias of its tier when it maps
 // cleanly (claude-<tier>-…, or the model an endpoint account maps that alias
 // to), else the id itself without claude's `[1m]` suffix
@@ -505,6 +518,8 @@ function watchRendererStalls() {
 }
 
 export function init(opts) {
+  refreshDefaultModel();
+  setInterval(refreshDefaultModel, 60000);
   wsId = opts.wsId;
   repoPath = opts.repoPath;
   persist = opts.persist || persist;
@@ -1625,8 +1640,10 @@ function launchOpts(tab, picker) {
 const cmdArg = (s) => (isMac() ? shQuote(s) : `"${s}"`);
 function claudeCommand(tab, resumeId = null, prompt = null) {
   let cmd = resumeId == null ? 'claude' : `claude --resume${resumeId ? ' ' + resumeId : ''}`;
-  const model = resumeId == null || (resumeId && tab.modelSwitch) ? cleanModel(tab.model) : null;
-  if (model) cmd += ` --model ${model}`;
+  let model = resumeId == null || (resumeId && tab.modelSwitch) ? cleanModel(tab.model) : null;
+  // a known conversation (not the picker): follow the tab's alias / the default
+  if (!model && resumeId) model = resumeModelFor(tab.model, tabFamily(tab), defaultModel);
+  if (model) cmd += ` --model ${/\[/.test(model) ? cmdArg(model) : model}`;
   if (remote() && !(tab.account && tab.account !== 'login')) {
     const label = rcLabel(tab.name);
     if (label) cmd += ` --remote-control ${cmdArg(label)}`;
