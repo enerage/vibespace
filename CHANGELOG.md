@@ -10,6 +10,9 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
   (e.g. a new version with a new default model). One confirm lists the open
   workspaces and any agent that is working or waiting for you; conversations
   resume as after each window's own ↻ Restart, and windows keep their size.
+  Windows still running code from before this button (it worked on only 1 of
+  7 on its first use) are closed normally by the launcher and opened again,
+  which resumes their agents the same way.
 - **Pause an account without deleting it** (⚙ → Accounts → Pause / Resume).
   A paused account keeps its key, but nothing picks it: not new agents, the
   automatic order, the limit switch, scheduled launches or "Continue on". It

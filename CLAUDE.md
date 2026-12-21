@@ -1226,7 +1226,13 @@ Key facts encoded in `main/sessions.cjs`:
   `--restarted`: windows keep their size instead of all maximizing and
   grabbing focus); main relaunches anyway after 10 s if the renderer hangs.
   Verified live with a throwaway home: launcher click → confirm → the window's
-  process relaunched without `--restarted`. Claude 2.1.354 maps `opus[1m]` to
+  process relaunched without `--restarted`. **Windows on older code don't
+  watch the file** (first real use: 1 of 7 restarted), so the launcher also
+  records each window's pid (CIM query on `--workspace=`) and, 15 s after its
+  slot, gives a still-running one a plain `taskkill /PID` (WM_CLOSE = the
+  normal close path, tabs saved) and reopens it (`launchWorkspaceProcess`);
+  never `/F`. Verified with a window whose watch was removed: closed,
+  reopened, both tabs restored. Claude 2.1.354 maps `opus[1m]` to
   `claude-opus-5-6` (checked with `claude -p --output-format json`), so this
   is how every agent moves to a new default model.
 - **↻ Restart VibeSpace button is conditional too** (0.5.2): main/srcstate.cjs

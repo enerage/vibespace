@@ -1000,7 +1000,7 @@ function initIpc() {
   });
   // launcher "↻ Restart all" (main/restartall.cjs): who is open/busy, then the request
   ipcMain.handle('restartall:info', () => restartall.openWorkspaces());
-  ipcMain.handle('restartall:go', (e, ids) => restartall.request(Array.isArray(ids) ? ids.map(String) : []));
+  ipcMain.handle('restartall:go', (e, ids) => restartall.request(Array.isArray(ids) ? ids.map(String) : [], { reopen: launchWorkspaceProcess }));
   // "Are my agents busy?" for the restart confirm. Claude tabs trust their status
   // light (hook-reported): busy only while 'working' AND still producing output
   // (an interrupted turn can leave 'working' behind with no Stop hook). Plain

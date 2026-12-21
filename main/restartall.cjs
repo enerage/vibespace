@@ -14,6 +14,7 @@
 // started, is ignored (a window opened later must not restart on an old file).
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFile } = require('node:child_process');
 const U = require('./util.cjs');
 const logger = require('./logger.cjs');
 
@@ -42,11 +43,69 @@ function openWorkspaces(now = Date.now()) {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function request(order) {
+// Windows started BEFORE this feature existed never watch the request file
+// (seen on its first use, 2026-12-21: 1 of 7 windows restarted). So the
+// launcher also supervises: a window whose process is still the same one well
+// after its slot gets a normal close (WM_CLOSE: its own close path saves the
+// tabs, like clicking ✕) and is opened again, which resumes its agents just
+// like a restart. Never a forced kill: a window that won't close is left alone.
+const GRACE_MS = 15000;
+const CLOSE_WAIT_MS = 20000;
+
+// pid of each running workspace process of this exe: { wsId: pid } (Windows)
+function workspacePids() {
+  return new Promise((resolve) => {
+    if (process.platform !== 'win32') { resolve({}); return; }
+    const exe = path.basename(process.execPath).replace(/'/g, "''");
+    const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const cmd = `Get-CimInstance Win32_Process -Filter "Name='${exe}'" | Select-Object ProcessId, CommandLine | ConvertTo-Json -Compress`;
+    execFile(ps, ['-NoProfile', '-NonInteractive', '-Command', cmd], { windowsHide: true, timeout: 20000, maxBuffer: 8 * 1024 * 1024 }, (err, out) => {
+      const map = {};
+      let list = [];
+      try { list = JSON.parse(String(out || '').trim() || '[]'); } catch {}
+      if (!Array.isArray(list)) list = [list];
+      for (const p of list) {
+        const line = String((p && p.CommandLine) || '');
+        if (/--type=/.test(line)) continue;
+        const m = /--workspace=(\S+)/.exec(line);
+        if (m && Number.isInteger(p.ProcessId)) map[m[1].replace(/"/g, '')] = p.ProcessId;
+      }
+      resolve(map);
+    });
+  });
+}
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+async function closeAndReopen(wsId, pid, reopen) {
+  logger.info(`restart all: ${wsId} (pid ${pid}) did not restart by itself (older code): closing it normally`);
+  await new Promise((r) => execFile('taskkill', ['/PID', String(pid)], { windowsHide: true, timeout: 15000 }, () => r()));
+  const until = Date.now() + CLOSE_WAIT_MS;
+  while (alive(pid) && Date.now() < until) await sleep(500);
+  if (alive(pid)) { logger.warn(`restart all: ${wsId} did not close within ${CLOSE_WAIT_MS / 1000} s; left as it is`); return false; }
+  await sleep(1500); // its single-instance lock and files are released
+  reopen(wsId);
+  logger.info(`restart all: ${wsId} reopened`);
+  return true;
+}
+
+// reopen(wsId): the launcher's own "Open" (index.cjs launchWorkspaceProcess)
+async function request(order, { reopen = null } = {}) {
   const ids = [...new Set((order || []).filter(x => typeof x === 'string' && x))];
   if (!ids.length) return { ok: false, error: 'No open workspace to restart.' };
-  U.writeJsonAtomic(file(), { at: Date.now(), order: ids, by: process.pid });
+  const pids = reopen ? await workspacePids() : {};
+  const at = Date.now();
+  U.writeJsonAtomic(file(), { at, order: ids, by: process.pid });
   logger.info(`restart all: requested for ${ids.join(', ')}`);
+  if (reopen) {
+    ids.forEach((wsId, i) => {
+      const pid = pids[wsId];
+      if (!pid) return;
+      setTimeout(() => {
+        if (alive(pid)) closeAndReopen(wsId, pid, reopen).catch((e) => logger.warn(`restart all: ${wsId}: ${e.message}`));
+      }, i * STAGGER_MS + GRACE_MS);
+    });
+  }
   return { ok: true, count: ids.length };
 }
 
