@@ -42,6 +42,12 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
   agent works is queued and sent when its turn ends.
 
 ### Fixed
+- **Resumed agents follow your default model.** After Claude Code made
+  `opus[1m]` mean Opus 5.6, every restarted agent still ran Opus 5.5:
+  `claude --resume` keeps a conversation's own model. A resumed Claude
+  conversation now starts with `--model <your default>` (or the tab's own
+  opus/sonnet/haiku choice), so a restart moves it to the new model. Each
+  conversation re-reads its context once when its model changes.
 - **Picking "Default" in a z.ai tab no longer changes the model of your
   Claude tabs.** Claude Code saves every /model pick as the default for new
   sessions, for ALL tabs. VibeSpace already undid that when a z.ai tab

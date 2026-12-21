@@ -168,7 +168,7 @@ Key facts encoded in `main/sessions.cjs`:
 
 ## Developing VibeSpace
 
-- `npm run smoke` — 187 self-tests on Windows, 198 on macOS (2026-12-21; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
+- `npm run smoke` — 188 self-tests on Windows, 199 on macOS (2026-12-21; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
   touching main-process code, **from a normal shell**: inside a Claude pty the stripped
   PATH and nested ConPTY break the pty test (`powershell.exe` "File not found" /
   AttachConsole) — prepend System32 to PATH and give it its own console, or just use a
@@ -1198,6 +1198,15 @@ Key facts encoded in `main/sessions.cjs`:
   through to xterm, so bracketed paste works; a burst heuristic (a chunk with a
   line break followed by more text, +40 ms) covers terminals without it.
   Verified in a real ConPTY: both become one `[pasted #n · k lines]` placeholder.
+- **`claude --resume` keeps the conversation's model** (verified 2026-12-21,
+  2.1.354, `-p`: 5.5 → resume 5.5 → resume `--model opus[1m]` 5.6 → plain
+  resume 5.6, it sticks). So `claudeCommand` adds `--model` on a resume:
+  `shellcmd.resumeModelFor(tab.model, family, default)` = the tab's alias
+  (+`[1m]` when the default has it), else `~/.claude/settings.json` `model`
+  (IPC `util:claudeDefaultModel`, refreshed every minute); endpoint
+  conversations and pinned exact ids keep theirs. `opus[1m]` is typed quoted
+  (`[` in PowerShell). Verified live: an Opus 5.5 conversation restored with
+  `--model "opus[1m]"` and its banner said Opus 5.6.
 - **`/sync-docs` skill** (`.claude/skills/sync-docs`): the "update all docs" ritual —
   CHANGELOG/DECISIONS/CLAUDE/TODO/README + agent memory, docs only. Copy the skill
   folder into any repo that should join the ritual. (A 📨 broadcast button existed
