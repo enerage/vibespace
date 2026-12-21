@@ -1873,6 +1873,33 @@ async function runSmoke(hooks = {}) {
     check('model guard: rewrites only the top-level "model" member (formatting, line ends, other keys kept)', Object.values(p).every(Boolean), JSON.stringify(p));
   }
 
+  // 22h. Restart all (2026-12-21, main/restartall.cjs): a window restarts only
+  //      for a request newer than its start and younger than 2 min that lists
+  //      it, after index × 4 s; open workspaces come from fresh board files
+  {
+    const ra = require('./restartall.cjs');
+    const T = 1e12;
+    const r = { at: T, order: ['a', 'b', 'c'] };
+    const fresh = Date.now();
+    const bdir = path.join(U.dataRoot(), 'board');
+    fs.mkdirSync(bdir, { recursive: true });
+    U.writeJsonAtomic(path.join(bdir, 'zz-smoke-open.json'), { wsId: 'zz-smoke-open', name: 'Smoke open', updatedAt: fresh, agents: [{ name: 'a1', status: 'working' }, { name: 'a2', status: 'done' }] });
+    U.writeJsonAtomic(path.join(bdir, 'zz-smoke-stale.json'), { wsId: 'zz-smoke-stale', name: 'Smoke stale', updatedAt: fresh - 10 * 60e3, agents: [] });
+    const open = ra.openWorkspaces();
+    const mine = open.find(w => w.wsId === 'zz-smoke-open');
+    const c = {
+      first: ra.delayFor(r, 'a', T, T - 1) === 0,
+      third: ra.delayFor(r, 'c', T + 1000, T - 1) === 2 * ra.STAGGER_MS - 1000,
+      notListed: ra.delayFor(r, 'x', T, T - 1) === null,
+      olderThanMe: ra.delayFor(r, 'a', T, T + 5) === null,
+      expired: ra.delayFor(r, 'a', T + ra.REQUEST_TTL_MS + 1, T - 1) === null,
+      openBusy: Boolean(mine) && mine.busy.length === 1 && mine.busy[0].name === 'a1',
+      staleSkipped: !open.some(w => w.wsId === 'zz-smoke-stale'),
+    };
+    for (const f of ['zz-smoke-open.json', 'zz-smoke-stale.json']) { try { fs.rmSync(path.join(bdir, f), { force: true }); fs.rmSync(path.join(bdir, f + '.bak'), { force: true }); } catch {} }
+    check('Restart all: stagger per window, only fresh requests that list it, open = fresh board files', Object.values(c).every(Boolean), JSON.stringify(c));
+  }
+
   // 22g. API agent (2026-12-19, main/apiagent.cjs): the typed PowerShell line
   //      runs our own exe as node with the script and its args intact (a quote
   //      in the path too), ELECTRON_RUN_AS_NODE only for the call; bad session

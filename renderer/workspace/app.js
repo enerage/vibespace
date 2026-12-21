@@ -173,6 +173,8 @@ function wireLayoutToggle() {
     paintRestart();
   });
   $('#btn-restart-ws').onclick = () => restartWorkspace('Restart this workspace window?', $('#btn-restart-ws'));
+  // launcher "↻ Restart all": the launcher already asked about busy agents
+  vs.onRestartAll(() => { persistNow(); vs.appRestart({ quiet: true }).catch(() => {}); });
   vs.onAppUpdateAvailable(() => {
     why.code = true;
     paintRestart();

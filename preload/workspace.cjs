@@ -107,7 +107,8 @@ contextBridge.exposeInMainWorld('vs', {
   onNetState: (cb) => ipcRenderer.on('net:state', (e, st) => cb(st)),
   onNetResume: (cb) => ipcRenderer.on('net:resume', (e, msg) => cb(msg)),
 
-  appRestart: () => ipcRenderer.invoke('app:restart'),
+  appRestart: (opts) => ipcRenderer.invoke('app:restart', opts || null),
+  onRestartAll: (cb) => ipcRenderer.on('app:restartAll', () => cb()),
   ptyBusy: (wsId) => ipcRenderer.invoke('pty:busy', wsId),
   claudeVersion: () => ipcRenderer.invoke('util:claudeVersion'),
   openLogs: () => ipcRenderer.invoke('util:openLogs'),

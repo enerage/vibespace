@@ -73,6 +73,8 @@ If you run one agent at a time in one terminal, you don't need this.
   ⚙ → + Add account → Claude API key, then + ▾ → New agent on API credit, or
   right-click an agent → Continue on API credit when your subscriptions are
   out (and Continue on Claude subscription to go back).
+- **↻ Restart all** in the launcher restarts every open workspace window, so all
+  agents pick up a new Claude Code version (and its default model) at once.
 - **Inbox** (📥, Ctrl+Shift+M). The final reply of every turn, failed turns and
   open questions of the window's agents, with unread marks, so a report
   doesn't drown under tool output.

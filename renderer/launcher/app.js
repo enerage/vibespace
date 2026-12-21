@@ -216,6 +216,25 @@ function wireAppUpdate() {
   });
 }
 
+// ↻ Restart all (main/restartall.cjs): every open workspace window relaunches,
+// a few seconds apart, and its agents resume (the way each window's own ↻ does)
+async function restartAll() {
+  const btn = $('#btn-restart-all');
+  const open = await vs.restartAllInfo().catch(() => []);
+  if (!open.length) { toast('No workspace window is open'); return; }
+  const busy = open.filter(w => w.busy.length);
+  let msg = `Restart ${open.length} open workspace${open.length > 1 ? 's' : ''}?\n${open.map(w => w.name).join(', ')}\n\nEvery agent resumes its conversation on the Claude Code that is installed now. The windows restart a few seconds apart.`;
+  if (busy.length) {
+    msg += '\n\nBusy now (interrupted, then resumed):\n' + busy.map(w => `${w.name}: ${w.busy.map(a => a.name + (a.status === 'waiting' ? ' (waiting for you)' : '')).join(', ')}`).join('\n');
+  }
+  if (!(await confirmBox(msg, { ok: busy.length ? 'Restart all anyway' : 'Restart all' }))) return;
+  btn.disabled = true;
+  const r = await vs.restartAll(open.map(w => w.wsId)).catch((e) => ({ ok: false, error: e.message }));
+  if (r && r.ok) toast(`Restarting ${r.count} workspace${r.count > 1 ? 's' : ''}…`, 'ok');
+  else toast((r && r.error) || 'Restart all failed', 'err');
+  setTimeout(() => { btn.disabled = false; }, 5000);
+}
+
 async function main() {
   wireAppUpdate();
   wireForm();
@@ -225,6 +244,7 @@ async function main() {
     refreshExplorerButton();
   }
   $('#btn-logs').onclick = () => vs.openLogs();
+  $('#btn-restart-all').onclick = restartAll;
   refresh();
   const ver = await vs.claudeVersion();
   $('#claude-version').textContent = ver ? ver.split('\n')[0] : 'claude not found';

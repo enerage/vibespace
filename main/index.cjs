@@ -44,6 +44,7 @@ const bgagents = require('./bgagents.cjs');
 const presence = require('./presence.cjs');
 const accounts = require('./accounts.cjs');
 const apiagent = require('./apiagent.cjs');
+const restartall = require('./restartall.cjs');
 const usageprobe = require('./usageprobe.cjs');
 const launchqueue = require('./launchqueue.cjs');
 const taskbadge = require('./taskbadge.cjs');
@@ -793,6 +794,20 @@ function createWorkspaceWindow(ws, { shot = false } = {}) {
   return win;
 }
 
+// one relaunch onto new code (↻ Restart, Restart all). --restarted brings the
+// window back maximized and focused; a quiet one (Restart all: many windows)
+// keeps each window's remembered state instead.
+let relaunching = false;
+function relaunchSelf({ quiet = false } = {}) {
+  if (relaunching) return;
+  relaunching = true;
+  logger.info(`app restart requested${quiet ? ' (restart all)' : ''} — relaunching to pick up new code`);
+  for (const w of BrowserWindow.getAllWindows()) saveWindowState(w);
+  const args = process.argv.slice(1).filter(a => a !== '--restarted');
+  app.relaunch({ args: quiet ? args : [...args, '--restarted'] });
+  setTimeout(() => app.exit(0), 200);
+}
+
 // ---------- launcher: spawn a separate process per workspace ----------
 function launchWorkspaceProcess(wsId) {
   const isDev = !app.isPackaged;
@@ -979,15 +994,13 @@ function initIpc() {
   // workspace
   ipcMain.handle('ws:get', (e, id) => workspaces.get(id));
   // one-click restart onto new code (same relaunch path devwatch uses for main/)
-  ipcMain.handle('app:restart', () => {
-    logger.info('app restart requested — relaunching to pick up new code');
-    for (const w of BrowserWindow.getAllWindows()) saveWindowState(w);
-    // --restarted: the relaunched window comes back maximized and focused
-    const args = process.argv.slice(1).filter(a => a !== '--restarted');
-    app.relaunch({ args: [...args, '--restarted'] });
-    setTimeout(() => app.exit(0), 200);
+  ipcMain.handle('app:restart', (e, opts) => {
+    relaunchSelf({ quiet: Boolean(opts && opts.quiet) });
     return true;
   });
+  // launcher "↻ Restart all" (main/restartall.cjs): who is open/busy, then the request
+  ipcMain.handle('restartall:info', () => restartall.openWorkspaces());
+  ipcMain.handle('restartall:go', (e, ids) => restartall.request(Array.isArray(ids) ? ids.map(String) : []));
   // "Are my agents busy?" for the restart confirm. Claude tabs trust their status
   // light (hook-reported): busy only while 'working' AND still producing output
   // (an interrupted turn can leave 'working' behind with no Stop hook). Plain
@@ -2220,6 +2233,14 @@ app.whenReady().then(async () => {
     try { presence.start(); } catch (e) { logger.warn('presence start failed: ' + e.message); }
     appupdate.start();
     createWorkspaceWindow(ws);
+    // launcher "↻ Restart all": the renderer saves its tabs first and calls
+    // app:restart quietly; a renderer that doesn't answer in 10 s (hung) gets
+    // the relaunch anyway, on main's last saved state
+    restartall.watch(ws.id, () => {
+      const wins = workspaceWindowsFor(ws.id).filter(w => !w.isDestroyed());
+      for (const w of wins) w.webContents.send('app:restartAll');
+      setTimeout(() => relaunchSelf({ quiet: true }), wins.length ? 10000 : 0);
+    });
   } else {
     appupdate.start();
     // first start after a self-update: reopen the workspaces that were open

@@ -5,6 +5,11 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
 ## [Unreleased]
 
 ### Added
+- **↻ Restart all in the launcher.** Restarts every open workspace window,
+  a few seconds apart, so every agent starts on the Claude Code installed now
+  (e.g. a new version with a new default model). One confirm lists the open
+  workspaces and any agent that is working or waiting for you; conversations
+  resume as after each window's own ↻ Restart, and windows keep their size.
 - **Pause an account without deleting it** (⚙ → Accounts → Pause / Resume).
   A paused account keeps its key, but nothing picks it: not new agents, the
   automatic order, the limit switch, scheduled launches or "Continue on". It

@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('vs', {
   createLauncherShortcut: () => ipcRenderer.invoke('sc:launcherShortcut'),
   updateLogo: (id, logoPath) => ipcRenderer.invoke('ws:updateLogo', id, logoPath),
   claudeVersion: () => ipcRenderer.invoke('util:claudeVersion'),
+  restartAllInfo: () => ipcRenderer.invoke('restartall:info'),
+  restartAll: (ids) => ipcRenderer.invoke('restartall:go', ids),
   openLogs: () => ipcRenderer.invoke('util:openLogs'),
   imageDataUrl: (p) => ipcRenderer.invoke('util:imageDataUrl', p),
   reveal: (p) => ipcRenderer.invoke('fs:reveal', p),

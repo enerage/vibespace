@@ -168,7 +168,7 @@ Key facts encoded in `main/sessions.cjs`:
 
 ## Developing VibeSpace
 
-- `npm run smoke` — 186 self-tests on Windows, 197 on macOS (2026-12-19; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
+- `npm run smoke` — 187 self-tests on Windows, 198 on macOS (2026-12-21; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
   touching main-process code, **from a normal shell**: inside a Claude pty the stripped
   PATH and nested ConPTY break the pty test (`powershell.exe` "File not found" /
   AttachConsole) — prepend System32 to PATH and give it its own console, or just use a
@@ -1215,6 +1215,20 @@ Key facts encoded in `main/sessions.cjs`:
   busy on the way to the button. Status-less tabs now use
   `ptyhost.ownOutputAge` (output within 1.5 s of an input is a reaction, not
   work); 'working' tabs still use any output, so a real turn always counts.
+- **↻ Restart all** (2026-12-21, `main/restartall.cjs`, launcher button): the
+  open workspaces are the board files younger than 2 min (the appupdate
+  process registry only runs packaged); the launcher's confirm names busy
+  agents from them. It writes `<dataRoot>/restart-all.json` `{ at, order }`;
+  each workspace process watches it (`fs.watchFile` 1 s) and, when listed and
+  the request is newer than the process and < 2 min old, restarts after
+  index × 4 s: main sends `app:restartAll`, the renderer saves its tabs
+  (`persistNow`) and calls `app:restart` with `{ quiet: true }` (no
+  `--restarted`: windows keep their size instead of all maximizing and
+  grabbing focus); main relaunches anyway after 10 s if the renderer hangs.
+  Verified live with a throwaway home: launcher click → confirm → the window's
+  process relaunched without `--restarted`. Claude 2.1.354 maps `opus[1m]` to
+  `claude-opus-5-6` (checked with `claude -p --output-format json`), so this
+  is how every agent moves to a new default model.
 - **↻ Restart VibeSpace button is conditional too** (0.5.2): main/srcstate.cjs
   fingerprints main/preload/renderer at window OPEN (the code that window runs)
   and re-probes every 30 s; a mismatch shows the button. Baseline must be captured
