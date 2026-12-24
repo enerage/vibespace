@@ -302,6 +302,13 @@ Build in this order. Verify the statusLine and HTTP hooks live in a pty before r
 - [ ] Per-workspace notification badge when an agent finishes (taskbar overlay icon).
 
 ## Internal
+- [ ] (S, watch) `lag: main loop blocked` 1-4 s while several windows start at once
+      and at 100 % CPU on a 24-thread PC (seen 2026-12-24); typing echo reached
+      9.4 s in one tab during heavy test runs. Re-read the `lag:` lines on a
+      normal day before changing anything.
+- [ ] (S) `scripts/postinstall.cjs` could run electron's `install.js` when `dist/`
+      is missing: electron 44 dropped its own postinstall, so a fresh `npm ci`
+      has no electron.exe until the first `npm start`.
 - [x] (0.6.60, guardClipboard) Keyboard selection overwrites the clipboard with 1 char (Claude's
       copyOnSelect fires on our synthetic drag). Save + restore the clipboard
       around the drag, or find a drag Claude doesn't copy (S).

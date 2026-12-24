@@ -209,7 +209,9 @@ Key facts encoded in `main/sessions.cjs`:
   hooks and renders were running at claude's own Normal priority, and memory was
   overcommitted (an idle tab is paged out). The fix lives outside VibeSpace:
   a separate process-priority tool on the dev PC (claude + our electron AboveNormal, agent jobs
-  BelowNormal). Check that it runs before blaming the app.
+  BelowNormal). Check whether it runs before blaming the app: the dev
+  PC replaced on 2026-12-24 runs WITHOUT it on purpose until lag shows up on a
+  normal day.
 - Logs: `~/.vibespace/logs/<instance>.log` (dev-watch lines, pty spawns, session
   captures, renderer errors, term-status transitions). Renderer `console.warn/error`
   reach the log via `console-message`. Electron 35+ passes that event's `level` as a
@@ -1254,6 +1256,27 @@ Key facts encoded in `main/sessions.cjs`:
   installed node-pty prebuilds are copied instead. Always packaged-smoke before
   shipping. Note: packaged reads come from app.asar (fine), but child processes
   need real dirs — use `U.BIN_ROOT`, never `U.ROOT`, as a cwd.
+- **Moving VibeSpace to another PC** (done 2026-12-24, 13 agents resumed on
+  the first start). Everything hangs on identical paths: same Windows user
+  folder and same repo paths, because transcripts live under munged(cwd) and
+  state.json / workspaces.json hold absolute paths.
+  - Copy with every window CLOSED: `~/.claude/projects` (+ `history.jsonl`,
+    `file-history`, settings, skills) and `~/.vibespace` without
+    `accounts/*.dpapi`, `board/`, `launch-queue/`. Merge only `mcpServers` and
+    the trust flags into the new `~/.claude.json`, never the whole file.
+  - `*.dpapi` blobs open only for the old Windows user. Unprotect there, send
+    over an SSH pipe, Protect on the new PC (works in a key-only SSH session).
+    Windows PowerShell 5.1 puts a UTF-8 BOM into a redirected stdin, so the
+    token arrives changed: set `[Console]::InputEncoding` to UTF-8 without BOM
+    and compare hashes.
+  - **Electron 44 has no postinstall**: `npm ci` leaves `node_modules/electron`
+    without `dist/`, and only its CLI (`npm start`) downloads it. Starting
+    `dist\electron.exe` directly (shortcuts, tasks) needs
+    `node node_modules/electron/install.js` first.
+  - To open a workspace from outside the desktop session (SSH, a service), use
+    an Interactive scheduled task that runs `electron.exe <repo>
+    --workspace=<id>`. Session timers (CronCreate) came back with `--resume`.
+  - Never run both PCs' windows on the same conversations.
 - **JSON files are crash-safe** (0.6.30, `util.cjs` `writeJsonAtomic`/`readJson`):
   fsync the tmp file before the rename, keep the last GOOD copy as `.bak`, and
   restore an unreadable file from it (the damaged one is kept as
