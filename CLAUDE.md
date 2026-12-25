@@ -210,8 +210,9 @@ Key facts encoded in `main/sessions.cjs`:
   overcommitted (an idle tab is paged out). The fix lives outside VibeSpace:
   a separate process-priority tool on the dev PC (claude + our electron AboveNormal, agent jobs
   BelowNormal). Check whether it runs before blaming the app: the dev
-  PC replaced on 2026-12-24 runs WITHOUT it on purpose until lag shows up on a
-  normal day.
+  PC replaced on 2026-12-24 runs it since 2026-12-25 in a light mode (agent
+  jobs BelowNormal, nothing raised). All windows "blocked" at the same second =
+  the PC waking from standby, not load.
 - Logs: `~/.vibespace/logs/<instance>.log` (dev-watch lines, pty spawns, session
   captures, renderer errors, term-status transitions). Renderer `console.warn/error`
   reach the log via `console-message`. Electron 35+ passes that event's `level` as a
