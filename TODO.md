@@ -5,6 +5,14 @@ Everything here is fair game for an agent working from inside a VibeSpace worksp
 read CLAUDE.md first, and set `VIBESPACE_NO_WATCH=1` if you'll be editing VibeSpace
 itself while an agent runs in the same window.
 
+## Constant repaint traffic in a busy window (found 2026-12-25)
+- [ ] (S-M) The renderer of a window with working agents sends ~22 MB/s to its own
+      GPU process without a pause (112 GB in 3 h; renderer write bytes = GPU process
+      read bytes, disk writes 0) and costs ~0.5 core. Windows showing 0 MB/s at the
+      same moment had almost no CPU use. Suspect, NOT proven: the endless
+      `status-pulse` / `status-spin` animations (style.css) under software drawing
+      (`disableHardwareAcceleration`). Prove it first in a throwaway window (animations
+      on vs off), then try `steps()` or a lower frame rate.
 ## Send to cloud (0.6.58, built on Linux by a cloud session, merged 2026-10-12)
 Written by a cloud session that could not run the app or smoke. A Windows agent
 must check these before merging (details in the branch summary / CLAUDE.md):
