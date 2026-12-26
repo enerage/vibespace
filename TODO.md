@@ -198,21 +198,25 @@ Build in this order. Verify the statusLine and HTTP hooks live in a pty before r
       Check the Console's promotional balance drops and nothing says "Credit balance too
       low". Not tested: the PACKAGED exe as node (ELECTRON_RUN_AS_NODE from app.asar),
       Ctrl+C mid-turn in a real tab. Later maybe: tab lights from the stream (working/done).
+- [ ] Agents leave a full account (c194165, all windows restarted on it 2026-12-26 13:17 UTC):
+      MAIN is at 95 % and every open Claude tab now runs on MAX 2. Still to see on real
+      work: a busy tab moving by itself at the end of its turn (log: "account auto: <tab> …").
 - [ ] Hide from taskbar (2026-11-28): use it on a real window for a day (minimize/restore,
       badge dot on the tray icon, Show in taskbar again).
 - [ ] "Get a token" private window (2026-12-03): the Edge InPrivate spawn itself is untested;
       first real use = re-adding valentin.rangelov1996 as MAIN 2 after its renewal (2026-12-17).
-      Then check its usage chip differs from MAIN's (proves it is really the other account).
+      (MAX 2 is a separate account: 2 % vs MAIN's 95 % on 2026-12-26. Not known if the
+      private window was used to add it.)
 - [ ] Usage chip merge (2026-12-17): after every window restarts on a4237e8, the login chip
       should no longer drop back (it read 87 → 57 → 87; /usage said 88 %).
 - [ ] Claude-only launches + no automatic GLM (2026-12-12): the PlacementFlow window needs a
       ↻ Restart to get it; then the Monday scorecard must open on Claude (log: "launch queue:
       opening … on login"), and a GLM tab shows the yellow ⚠ pill.
-- [ ] z.ai GLM-5.4 live check after the quota reset (2026-12-06 ~04:10 Sofia): the upgraded
+- [x] (transcripts 2026-12-06 to 12-23: 274 answers from glm-5.4, no 529) z.ai GLM-5.4 live check after the quota reset (2026-12-06 ~04:10 Sofia): the upgraded
       account starts on glm-5.4[1m], answers, and no 529 "overloaded" with the two
       beta/attribution switches on (zai-org/GLM-5#183).
 - [ ] Taskbar badge (2026-11-28): check the 8 icons on the real taskbar (16 px). No window
-      runs that code yet (all started before the commit): needs a ↻ Restart VibeSpace.
+      ran that code at first; all do since the restart on 2026-12-26, so just look.
 - [ ] Account-move clear-line on macOS (Ctrl+E Ctrl+U before the resume) is untested;
       the Windows Esc path was tested on a real PowerShell pty.
 - [ ] Public showcase: real screenshots for the README (a window that shows nothing

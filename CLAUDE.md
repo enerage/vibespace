@@ -1222,6 +1222,12 @@ Key facts encoded in `main/sessions.cjs`:
   conversations and pinned exact ids keep theirs. `opus[1m]` is typed quoted
   (`[` in PowerShell). Verified live: an Opus 5.5 conversation restored with
   `--model "opus[1m]"` and its banner said Opus 5.6.
+- **Effort is saved per model.** `~/.claude/settings.json` has
+  `modelSettings["<exact model id>"].effortLevel`; a model without an entry
+  falls back to the general `effortLevel`. So a new default model starts on
+  that level even if every older model was on high (2026-12-21: Opus 5.6 came
+  up on medium). After a default-model change, add the new id's entry
+  (`effortLevel` + `autoCompactWindow`); it is the owner's file, back it up.
 - **`/sync-docs` skill** (`.claude/skills/sync-docs`): the "update all docs" ritual —
   CHANGELOG/DECISIONS/CLAUDE/TODO/README + agent memory, docs only. Copy the skill
   folder into any repo that should join the ritual. (A 📨 broadcast button existed
