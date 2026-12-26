@@ -9,6 +9,10 @@
 //   nothing typed, no dialog, compaction or background work, claude settled)
 // - AND the prompt cache is cold: a move restarts claude, and with a warm cache
 //   the next turn would re-read the whole conversation at full price
+// - EXCEPT when its account has no room (paused, out, or at its "agents leave
+//   at" %, 2026-12-26): then it moves as soon as its turn ends, and a resumed
+//   agent nobody used yet moves too. Waiting out the cache let a busy agent
+//   spend the share that was meant to stay free
 // - a tab moved by the automatic order stays put for 30 min unless its account
 //   has no room (no ping-pong); two failed moves hold it for 30 min
 
@@ -26,6 +30,37 @@ export function topOf(state, family, usable = () => true) {
   }
   return null;
 }
+
+// Does the tab's own account still have room for agents? An account that is
+// gone from the list can't be judged: true (no hurry).
+export function hasRoom(tab, state, usable = () => true) {
+  const row = state && Array.isArray(state.accounts) && state.accounts.find(a => a.id === ((tab && tab.account) || 'login'));
+  return !row || (row.room !== false && usable(row));
+}
+
+// An agent this window resumed and nobody used since: no turn (no status word),
+// nothing typed, no dialog. Its prompt was never seen idle, so it must not be
+// typed into (it may show a startup dialog): the caller stops claude silently
+// and resumes the same conversation on the other account.
+export const UNTOUCHED_MS = 60000;
+export function untouched(tab, feed, now, bgCount = 0) {
+  if (!tab || tab.status || tab.switching || tab.draft || !tab.launchedAt) return false;
+  if (now - tab.launchedAt < UNTOUCHED_MS || (tab.lastInputAt || 0) > tab.launchedAt) return false;
+  if (feed && (feed.compacting || feed.attention)) return false;
+  return bgCount === 0;
+}
+
+// When the automatic order may move an idle tab (ms): 0 = now, Infinity =
+// can't tell yet. Only a tab whose account still has room waits for the cache.
+export function waitUntil(tab, feed, state, now, usable = () => true) {
+  if (!hasRoom(tab, state, usable)) return 0;
+  const at = cacheColdAt(feed, tab.doneAt);
+  return at === null ? Infinity : (at <= now ? 0 : at);
+}
+
+// What xterm itself answers to claude's questions (device attributes, cursor
+// position, colours, version): it arrives like typing but isn't.
+export const isTermReply = (d) => /^\x1b(?:\[[?>=][\d;]*\$?[A-Za-z]|\[\d+;\d+R|\[\d*n|P[\s\S]+|\]\d+;)/.test(d) && !/^\x1bP$/.test(d);
 
 // Where the automatic order wants this tab, or null (auto off, not a Claude
 // conversation, already on the top account, cooling down).
@@ -76,6 +111,10 @@ export function roomText(a, nowMs = Date.now()) {
   if (a.blockedBy === 'out') return `out until ${resetText(a.roomAt, nowMs)}`;
   if (a.blockedBy === 'unavailable') return 'unavailable';
   if (a.blockedBy === 'paused') return 'paused';
+  // full only by its own "agents leave at" setting: say so, it still has usage
+  if (a.blockedBy === '7d' && a.leaveAt && (a.weeklyPct || 0) < 95) {
+    return `${Math.round(a.weeklyPct || 0)} % used, agents leave at ${a.leaveAt} %` + (a.roomAt ? ` · back ${resetText(a.roomAt, nowMs)}` : '');
+  }
   if (a.blockedBy === '5h' || a.blockedBy === '7d') return `${a.blockedBy} full` + (a.roomAt ? ` until ${resetText(a.roomAt, nowMs)}` : '');
   if (a.kind === 'endpoint') return 'manual order';
   if (a.weeklyResetAt) return `resets ${resetText(a.weeklyResetAt, nowMs)} · ${Math.round(100 - (a.weeklyPct || 0))} % left`;
@@ -111,8 +150,8 @@ export function autoMoveSummary(moves, maxNames = 3) {
 export function autoDecision(tab, feed, state, now, { family, usable, bgCount = 0 } = {}) {
   const to = autoTarget(tab, state, now, { family, usable });
   if (!to) return { to: null, wait: null };
-  if (busyForMove(tab, feed, now, bgCount)) return { to, wait: 'busy' };
-  const coldAt = cacheColdAt(feed, tab.doneAt);
-  if (coldAt === null) return { to, wait: 'unknown' };
-  return coldAt > now ? { to, wait: coldAt } : { to, wait: null };
+  const fresh = !hasRoom(tab, state, usable) && untouched(tab, feed, now, bgCount);
+  if (!fresh && busyForMove(tab, feed, now, bgCount)) return { to, wait: 'busy' };
+  const at = waitUntil(tab, feed, state, now, usable);
+  return { to, wait: at === Infinity ? 'unknown' : (at || null) };
 }

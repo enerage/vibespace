@@ -168,7 +168,7 @@ Key facts encoded in `main/sessions.cjs`:
 
 ## Developing VibeSpace
 
-- `npm run smoke` — 188 self-tests on Windows, 199 on macOS (2026-12-21; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
+- `npm run smoke` — 189 self-tests on Windows, 200 on macOS (2026-12-26; the session-store checks now use a fixture, so they run on macOS too) incl. pty echo and live session discovery. Run it after
   touching main-process code, **from a normal shell**: inside a Claude pty the stripped
   PATH and nested ConPTY break the pty test (`powershell.exe` "File not found" /
   AttachConsole) — prepend System32 to PATH and give it its own console, or just use a
@@ -684,6 +684,18 @@ Key facts encoded in `main/sessions.cjs`:
     = the "Move all" evidence rules PLUS a cold prompt cache (`expiresAt`, or
     1 h after `doneAt` without feed info), then a 30-min hold. While auto is on,
     `switchAll` is refused and `state().switchAll` is null. Log: `account auto:`.
+  - **Leaving a full account** (2026-12-26): the weekly % that counts as "no
+    room" is per account (`accounts.setLeaveAt`, `<dataRoot>/accounts-leave.json`,
+    default 95, range 10-95; the 5-hour window stays 95). A tab whose account
+    has no room (that %, out, paused) moves at the end of its turn:
+    `automove.waitUntil` skips the cold-cache wait, which only applies to a
+    move for a sooner reset. `automove.untouched` = resumed by this window
+    ≥ 60 s ago, no status word ever, nothing typed: it is moved by stopping
+    claude WITHOUT typing (`relaunchOnAccount({ silent })`), since a typed
+    /exit could answer a startup dialog. `resolveAccount` sends a resume to
+    an account with room. No other account with room = nobody moves. Live test:
+    real claude on a throwaway home, a warm idle tab moved 4 s after the
+    setting changed, an unused one once its 60 s were over.
   - **Claude's background agents keep the tab's `$VIBESPACE_TERM_ID`**
     (`claude --bg-pty-host`, owned by claude's daemon, parentless, can run for
     days on the account it started on). They post to the feed as the tab, so

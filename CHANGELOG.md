@@ -5,6 +5,15 @@ Format: Keep a Changelog-ish. Dates are local (2026-09-26 = initial build day).
 ## [Unreleased]
 
 ### Added
+- **All agents leave an account when it is nearly full, and you choose when**
+  (⚙ → Accounts → "Agents leave at 95 % of the week", per account). At that %
+  every agent on it moves to another Claude account with room as soon as its
+  turn ends; before, each one waited about an hour until its prompt cache was
+  cold, so an agent in use never left. Agents that were resumed and not used
+  yet move too, a paused account empties the same way, and a restart no longer
+  puts agents back on a full account. The rest stays free for claude.ai, which
+  uses the same limit. A turn that is already running finishes first and can
+  go past the %. Needs the automatic order (on by default).
 - **↻ Restart all in the launcher.** Restarts every open workspace window,
   a few seconds apart, so every agent starts on the Claude Code installed now
   (e.g. a new version with a new default model). One confirm lists the open

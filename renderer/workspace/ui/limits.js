@@ -131,7 +131,7 @@ function orderLine(r) {
       : me.blockedBy === '5h' ? `its 5-hour window is ${Math.round(me.fivePct ?? 0)}% used`
         : me.blockedBy === 'out' ? 'it is out of usage' : 'it is unavailable';
     const back = me.roomAt ? `, back ${clock(me.roomAt * 1000)}` : '';
-    return `New agents use ${top.label || topId} instead: ${why} (agents move off at 95%)${back}`;
+    return `New agents use ${top.label || topId} instead: ${why} (agents move off at ${me.blockedBy === '7d' ? me.leaveAt || 95 : 95}%)${back}`;
   }
   return `New agents use ${top.label || topId} first`;
 }

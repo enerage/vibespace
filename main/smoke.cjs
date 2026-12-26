@@ -1638,6 +1638,31 @@ async function runSmoke(hooks = {}) {
       Object.values(r).every(v => v === true), JSON.stringify(r) + (got.every(Boolean) ? '' : ' out=' + out.slice(0, 400)));
   }
 
+  // automatic moves off an account without room (2026-12-26): as soon as the
+  // turn ends, warm cache or not; an unused resumed agent too; never a busy one
+  {
+    const am = await import(require('node:url').pathToFileURL(path.join(U.ROOT, 'renderer', 'workspace', 'ui', 'automove.js')).href);
+    const T = 1e12;
+    const st = (room) => ({ auto: true, ranked: room ? ['login', 'b'] : ['b', 'login'], accounts: [{ id: 'login', family: 'anthropic', room }, { id: 'b', family: 'anthropic', room: true }] });
+    const warm = { promptCache: { expiresAt: T / 1000 + 1800 } };
+    const base = { isClaude: true, sessionId: 's', account: 'login', launchedAt: T - 3600e3 };
+    const idle = { ...base, status: 'done', doneAt: T - 60e3 };
+    const go = (tab, state, feed = warm, bgCount = 0) => { const d = am.autoDecision(tab, feed, state, T, { family: 'anthropic', bgCount }); return d.to === 'b' && d.wait === null; };
+    const better = { ...st(true), ranked: ['b', 'login'] }; // has room, b only resets sooner
+    const r = {
+      fullMovesWarm: go(idle, st(false)),
+      roomWaitsForCache: !go(idle, better) && go(idle, better, { promptCache: { expiresAt: T / 1000 - 1 } }),
+      busyStays: !go({ ...idle, status: 'working' }, st(false)) && !go({ ...idle, status: 'waiting' }, st(false)) && !go({ ...idle, draft: true }, st(false)) && !go(idle, st(false), warm, 1),
+      unusedMoves: go(base, st(false)) && !go(base, better),
+      unusedLimits: !go({ ...base, launchedAt: T - 5000 }, st(false)) && !go({ ...base, lastInputAt: T - 1000 }, st(false)) && !go({ ...base, launchedAt: 0, draft: true }, st(false)) && !go(base, st(false), { attention: {} }),
+      nowhereToGo: !go(idle, { ...st(false), accounts: st(false).accounts.map(a => ({ ...a, room: false })) }),
+      text: /agents leave at 90 %/.test(am.roomText({ blockedBy: '7d', weeklyPct: 91, leaveAt: 90 })) && am.roomText({ blockedBy: '7d', weeklyPct: 96, leaveAt: 95 }) === '7d full',
+      replies: ['\x1b[?1;2c', '\x1b[>0;276;0c', '\x1b[12;5R', '\x1b[?0u', '\x1bP>|xterm.js(6.0.0)\x1b\\', '\x1b]11;rgb:00/00/00\x07'].every(am.isTermReply)
+        && !['a', '\r', '\x1b', '\x1b[A', '\x1b[1;5C', '\x1b[Z', '\x1bP', '\x1b[200~x', '\x1b[3~'].some(am.isTermReply),
+    };
+    check('account auto: off a full account right after the turn (warm cache too), unused agents too, busy ones stay', Object.values(r).every(Boolean), JSON.stringify(r));
+  }
+
   // "Get a token" (2026-12-03): claude's sign-in link out of the setup-token
   // output (OSC 8 hyperlink, as claude 2.1.334 prints it with a BROWSER that
   // can't start) and the private-window switch of the default browser
@@ -2649,6 +2674,7 @@ async function runSmoke(hooks = {}) {
         outAndUnavailableLast: out.ranked.join() === 'k,o,x' && out.info.o.blockedBy === 'out' && out.info.x.blockedBy === 'unavailable',
         pausedLast: (() => { const r = acc.rankRows([row('p', { seven_day: w(5, mon) }, { paused: true }), row('x', null, { usable: false }), row('k', { seven_day: w(40, thu) })], T); return r.ranked.join() === 'k,x,p' && r.info.p.blockedBy === 'paused' && !r.info.p.room; })(),
         weekFull: acc.rankRows([row('a', { seven_day: w(96, mon) }), row('b', { seven_day: w(10, thu) })], T).ranked.join() === 'b,a',
+        leaveAt: (() => { const rows = (n) => [row('login', { seven_day: w(91, mon) }, { leaveAt: n }), row('main', { seven_day: w(5, thu) })]; const r = acc.rankRows(rows(90), T); return r.ranked.join() === 'main,login' && r.info.login.blockedBy === '7d' && acc.rankRows(rows(95), T).ranked.join() === 'login,main'; })(),
         nextChange: acc._nextRankChange(capped, T) === (S(T) + 2 * 3600) * 1000,
       };
       check('accounts.rankRows (automatic order: soonest weekly reset, 5h spill/return, projection, endpoints)', Object.values(rk).every(Boolean), JSON.stringify(rk));
@@ -2800,6 +2826,9 @@ async function runSmoke(hooks = {}) {
       st.cleared = acc.pick() === id2;
       // paused: kept, never picked; with the login out a new agent's default is
       // still the (out) login, never the paused account; resume = pickable again
+      const leave = (id) => acc.state().accounts.find(a => a.id === id).leaveAt;
+      acc.setLeaveAt(id2, 90);
+      st.leaveAt = leave(id2) === 90 && leave('login') === 95 && (acc.setLeaveAt(id2, 400), leave(id2) === 95) && (acc.setLeaveAt(id2, NaN), leave(id2) === 95);
       acc.setPaused(id2, true);
       const sp = acc.state();
       const row2 = sp.accounts.find(a => a.id === id2);

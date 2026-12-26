@@ -119,7 +119,11 @@ function resolveAccount(saved, savedAt = 0, family = null) {
   const a = saved ? accountById(saved) : null;
   if (!family) return accountUsable(a) ? a.id : ((accountsState && accountsState.pick) || 'login');
   const ofFamily = (x) => Boolean(x) && familyOf(x.id) === family;
-  if (ofFamily(a) && accountUsable(a)) return a.id;
+  // automatic order: a resume doesn't go back onto an account that agents just
+  // left (no room) while another one has room
+  const roomy = autoOn() ? automove.topOf(accountsState, family, accountUsable) : null;
+  if (ofFamily(a) && accountUsable(a) && (a.room !== false || !roomy)) return a.id;
+  if (roomy) return roomy;
   const list = (accountsState && accountsState.accounts) || [];
   const same = list.find(x => ofFamily(x) && accountUsable(x));
   if (same) return same.id;
@@ -302,7 +306,8 @@ function followModel(tab, f) {
 // A target of another family never moves it (nor shows the "→ X" chip).
 // With the automatic order on (accounts.state().auto), the target is the
 // top-ranked account of the tab's family instead (ui/automove.js), and the
-// move also waits for a cold prompt cache (autoWaitUntil).
+// move also waits for a cold prompt cache (autoWaitUntil) while its account
+// has room; off a full or paused one it goes as soon as the turn ends.
 const autoOn = () => Boolean(accountsState && accountsState.auto);
 function pendingMove(tab) {
   if (!tab || !tab.isClaude || tab.dead || !tab.sessionId) return null;
@@ -322,7 +327,14 @@ function pendingMove(tab) {
 // dialog, a compaction, background work the turn left running (exiting claude
 // would kill it) and a claude that is still starting all wait.
 const MOVE_SETTLE_MS = automove.MOVE_SETTLE_MS;
+// a resumed agent nobody used yet, on an account without room (automove.js)
+function untouchedMove(tab) {
+  const f = feeds.get(tab.id);
+  return autoOn() && !automove.hasRoom(tab, accountsState, accountUsable)
+    && automove.untouched(tab, f, Date.now(), feedui.bgTasks(f, 'done').length);
+}
 function busyForMove(tab) {
+  if (untouchedMove(tab)) return false;
   const f = feeds.get(tab.id);
   return automove.busyForMove(tab, f, Date.now(), feedui.bgTasks(f, 'done').length);
 }
@@ -330,8 +342,7 @@ function busyForMove(tab) {
 // Infinity = can't tell yet). "Move all here" and the limit switch never wait.
 function autoWaitUntil(tab) {
   if (!autoOn()) return 0;
-  const at = automove.cacheColdAt(feeds.get(tab.id), tab.doneAt);
-  return at === null ? Infinity : (at <= Date.now() ? 0 : at);
+  return automove.waitUntil(tab, feeds.get(tab.id), accountsState, Date.now(), accountUsable);
 }
 
 // one agent at a time: every relaunch stops and starts a claude
@@ -359,6 +370,7 @@ function drainMoves() {
     if (busyForMove(tab)) {
       // only "claude is still starting" ends by itself; the rest end with a `done`
       if (tab.status === 'done' && tab.doneAt && !tab.draft && !tab.switching) drainLater(MOVE_SETTLE_MS + 1000);
+      else if (!tab.status && tab.launchedAt && Date.now() - tab.launchedAt < automove.UNTOUCHED_MS) drainLater(automove.UNTOUCHED_MS - (Date.now() - tab.launchedAt) + 1000);
       continue;
     }
     const cold = autoWaitUntil(tab);
@@ -421,7 +433,8 @@ async function moveOne(tab) {
       toast(`Couldn't move ${tab.name} to ${accountLabel(to)}: ${ipcMsg(e)}`, 'err');
     }
   }
-  if (running === true) await relaunchOnAccount(tab, to, { prompt: null, gentle: true });
+  // never used since its resume: nothing is typed into it, claude is stopped
+  if (running === true) await relaunchOnAccount(tab, to, { prompt: null, gentle: true, silent: untouchedMove(tab) });
   if (tab.exitBlocked && tab.exitBlocked.launch === tab.launchedAt) {
     // claude asked before stopping its scheduled tasks; we said Stay. Not a failure.
     tab.exitWatch = null;
@@ -478,7 +491,7 @@ function flushAutoMoves() {
 function autoReason(from, to) {
   const a = accountById(from);
   const t = accountById(to);
-  if (a && a.room === false) return `${a.label}: ${automove.roomText(a)}, cache cold`;
+  if (a && (a.room === false || !accountUsable(a))) return `${a.label}: ${automove.roomText(a)}`;
   return t && t.weeklyResetAt ? `${t.label} resets sooner (${automove.resetText(t.weeklyResetAt)}), cache cold` : 'top account, cache cold';
 }
 
@@ -1545,7 +1558,7 @@ export function createTab({ name = 'agent', cwd = repoPath, claude = false, resu
   term.onData(d => {
     // typed input marks "user may have a half-typed prompt" for syncClaudeName
     // (our own pastes — /exit, /rename, a board reply — are not the user typing)
-    if (!appWriting && !/^\x1b\[(M|<|I$|O$)/.test(d)) { // not mouse/focus reports
+    if (!appWriting && !/^\x1b\[(M|<|I$|O$)/.test(d) && !automove.isTermReply(d)) { // not mouse/focus reports or xterm's own answers
       tab.lastInputAt = Date.now();
       tab.draft = !d.endsWith('\r'); // Enter submits and empties the prompt
     }
@@ -1657,7 +1670,7 @@ function claudeCommand(tab, resumeId = null, prompt = null) {
 // for the PowerShell prompt (main kills claude after the timeout), then resume
 // the same conversation on the new account. prompt 'continue' restarts a turn
 // that failed on a usage limit; null just resumes and waits.
-export async function relaunchOnAccount(tab, to, { prompt = 'continue', gentle = false } = {}) {
+export async function relaunchOnAccount(tab, to, { prompt = 'continue', gentle = false, silent = false } = {}) {
   if (!tab || tab.dead || !to) return;
   const id = tab.id;
   if (!tab.sessionId) { console.warn(`account switch: ${id} has no session id — not relaunching`); return; }
@@ -1672,6 +1685,15 @@ export async function relaunchOnAccount(tab, to, { prompt = 'continue', gentle =
   tab.switching = true;
   renderTabBar();
   try {
+    // silent (automove.untouched): no turn ran and nobody typed, so there is
+    // nothing to interrupt; a typed /exit could answer a startup dialog
+    if (silent) {
+      const r = await vs.waitClaudeExit(id, 500, false);
+      console.warn(`account switch: ${id} ${from} -> ${to}, unused agent stopped: ${r && r.how}`);
+      if (!tabs.has(id) || tab.dead || !r || !['prompt', 'gone', 'killed'].includes(r.how) || typedSince(tab, askedAt)) return;
+      await launchOnAccount(tab, to, askedAt, prompt);
+      return;
+    }
     // a running turn or an open dialog would swallow the typed /exit: Esc first
     if (tab.status === 'working' || tab.status === 'waiting') {
       vs.ptyWrite(id, '\x1b');
@@ -2050,7 +2072,7 @@ function acctChip(tab) {
     const toName = target ? target.label : to;
     const p = el('span', 'acct-pill switching', '→ ' + (toName.length > 9 ? toName.slice(0, 8) + '…' : toName));
     p.title = autoOn()
-      ? `On ${name}. Automatic order: moves to ${toName} (${automove.roomText(target)}) once it is idle with an empty prompt and its prompt cache is cold. Right-click → Continue on ${toName} moves it now.`
+      ? `On ${name}. Automatic order: moves to ${toName} (${automove.roomText(target)}) ${automove.hasRoom(tab, accountsState, accountUsable) ? 'once it is idle with an empty prompt and its prompt cache is cold' : 'as soon as its turn ends, while the prompt is empty'}. Right-click → Continue on ${toName} moves it now.`
       : `On ${name}. Moves to ${toName} after its next finished turn, while the prompt is empty. Right-click → Continue on ${toName} moves it now.`;
     return p;
   }

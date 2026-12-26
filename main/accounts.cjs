@@ -332,6 +332,36 @@ function setPaused(id, on) {
   return state();
 }
 
+// "Agents leave at N %" (2026-12-26): the weekly % at which an account counts
+// as full for agents, per account, so a share stays free for claude.ai (one
+// limit covers both). Default ROOM_MAX_PCT; only other values are stored. Its
+// own machine-wide file, like the paused set. The 5-hour window keeps 95 %.
+const LEAVE_MIN = 10;
+const leaveFile = () => path.join(U.dataRoot(), 'accounts-leave.json');
+let leaveCache = null; // { key, value: { id: pct } }
+const cleanLeave = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(ROOM_MAX_PCT, Math.max(LEAVE_MIN, Math.round(v))) : null);
+function readLeave() {
+  const key = fileKey(leaveFile());
+  if (leaveCache && leaveCache.key === key) return leaveCache.value;
+  const j = key || fs.existsSync(leaveFile() + '.bak') ? U.readJson(leaveFile(), null) : null;
+  const src = j && j.leaveAt && typeof j.leaveAt === 'object' && !Array.isArray(j.leaveAt) ? j.leaveAt : {};
+  const value = {};
+  for (const [id, v] of Object.entries(src)) { const n = cleanLeave(v); if (n !== null) value[id] = n; }
+  leaveCache = { key, value };
+  return value;
+}
+const leaveAtOf = (id) => readLeave()[id] || ROOM_MAX_PCT;
+function setLeaveAt(id, pct) {
+  const n = cleanLeave(pct);
+  if (n === null || !read().accounts[id]) return state();
+  const next = { ...readLeave() };
+  if (n === ROOM_MAX_PCT) delete next[id]; else next[id] = n;
+  writeFile(leaveFile(), { leaveAt: next });
+  leaveCache = null;
+  logger.info(`accounts: agents leave ${id} at ${n} % of its week`);
+  return state();
+}
+
 const autoFile = () => path.join(U.dataRoot(), 'accounts-auto.json');
 let autoCache = null; // { key, value }
 function readAuto() {
@@ -372,6 +402,7 @@ function fiveWindow(w, nowS) {
 }
 
 // PURE. rows (manual order): [{ id, family, usable, exhaustedUntil (ms|null),
+// paused?, leaveAt? (weekly % that counts as full, default 95),
 // limits: { five_hour, seven_day } | null }] → { ranked: [ids], info: { id: {
 // room, weeklyResetAt (s, projected), weeklyPct, fivePct, fiveResetAt,
 // blockedBy: 'out'|'7d'|'5h'|'unavailable'|null, roomAt (s|null) } } }.
@@ -393,7 +424,7 @@ function rankRows(rows, now = Date.now()) {
     else if (!r.usable) blockedBy = 'unavailable';
     else {
       const full = [];
-      if (w7 && w7.pct >= ROOM_MAX_PCT) full.push(['7d', w7.resetsAt]);
+      if (w7 && w7.pct >= (r.leaveAt || ROOM_MAX_PCT)) full.push(['7d', w7.resetsAt]);
       if (w5 && w5.pct >= ROOM_MAX_PCT) full.push(['5h', w5.resetsAt]);
       if (full.length) {
         // the later reset gates it (an unknown reset = never known)
@@ -445,6 +476,7 @@ function rankInputs(d, now) {
       family: familyIn(d, id),
       usable: usable(d, id, now),
       paused: isPaused(id),
+      leaveAt: leaveAtOf(id),
       exhaustedUntil: isExhausted(d, id, now) ? d.exhausted[id].until : null,
       limits: (reading && reading.limits) || null,
     };
@@ -553,6 +585,7 @@ function state(now = Date.now()) {
       blockedBy: r.info[id].blockedBy,
       roomAt: r.info[id].roomAt,
       paused: isPaused(id),
+      leaveAt: leaveAtOf(id), // weekly % at which agents move off
     };
     if (id === LOGIN && !loggedIn()) row.note = 'not logged in';
     else if (row.paused) row.note = 'paused';
@@ -1238,6 +1271,12 @@ function remove(id) {
     d.order = d.order.filter(x => x !== id);
   });
   if (isPaused(id)) setPaused(id, false);
+  if (readLeave()[id]) {
+    const next = { ...readLeave() };
+    delete next[id];
+    writeFile(leaveFile(), { leaveAt: next });
+    leaveCache = null;
+  }
   try { fs.rmSync(blob, { force: true }); } catch {}
   if (service && !keychain.remove(service)) logger.warn(`accounts: ${id} Keychain item not removed (${keychain.lastError() || '?'})`);
   logger.info(`accounts: removed ${id}`);
@@ -1375,7 +1414,7 @@ let lastKey = null;
 let rankTimer = null;
 // limits.json = the /login's reading (claudefeed, or the usage probe filling a "—")
 const limitsFile = () => path.join(U.dataRoot(), 'limits.json');
-const watchKey = () => `${statKey()}|${fileKey(switchFile())}|${fileKey(autoFile())}|${fileKey(limitsFile())}|${fileKey(pausedFile())}`;
+const watchKey = () => `${statKey()}|${fileKey(switchFile())}|${fileKey(autoFile())}|${fileKey(limitsFile())}|${fileKey(pausedFile())}|${fileKey(leaveFile())}`;
 function emit() {
   const s = state();
   for (const fn of listeners) { try { fn(s); } catch (e) { logger.warn('accounts listener: ' + e.message); } }
@@ -1408,6 +1447,7 @@ function onChange(fn) {
   fs.watchFile(switchFile(), { interval: 1000 }, onFileChange);
   fs.watchFile(autoFile(), { interval: 1000 }, onFileChange);
   fs.watchFile(pausedFile(), { interval: 1000 }, onFileChange);
+  fs.watchFile(leaveFile(), { interval: 1000 }, onFileChange);
   fs.watchFile(limitsFile(), { interval: 1000 }, onFileChange);
   try { armRankTimer(state()); } catch (e) { logger.warn('accounts rank timer: ' + e.message); }
 }
@@ -1546,6 +1586,7 @@ module.exports = {
   LOGIN,
   setPaused,
   isPaused,
+  setLeaveAt,
   encrypt, // DPAPI hex blob of a secret (main/apiagent.cjs stores its key with it)
   LIMIT_TEXT_RE,
   DECRYPT_PS,

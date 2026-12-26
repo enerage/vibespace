@@ -583,6 +583,9 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 13.5px/1.45 "
 .acct-row .acct-name .prefs-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acct-row .acct-out { color: var(--danger); }
 .acct-row .acct-rank.top { color: var(--accent-text); }
+.acct-row .acct-leave { display: block; }
+.acct-row .acct-leave select { background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: 5px; font: inherit; padding: 0 3px; }
+.acct-row .acct-leave option { background: #fff; color: #111; }
 .acct-actions { display: flex; align-items: center; gap: 4px; flex: none; }
 .acct-actions .btn.small { padding: 2px 7px; }
 .acct-row input.acct-rename, .acct-add input {

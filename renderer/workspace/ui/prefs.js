@@ -350,8 +350,24 @@ export function init(opts) {
           (a === top ? '▸ new agents start here · ' : '') + roomText(a));
         why.title = a.kind === 'endpoint'
           ? 'API endpoints keep the manual order and never take over Claude conversations'
-          : 'Claude accounts with room come first, the one whose 7-day limit resets soonest on top. An account at 95 % (5-hour or 7-day) goes last until that window resets.';
+          : 'Claude accounts with room come first, the one whose 7-day limit resets soonest on top. An account at its "agents leave at" % of the week (or 95 % of the 5 hours) goes last until that window resets.';
         info.append(why);
+        // the share of the week kept free (claude.ai uses the same limit)
+        if (a.family === 'anthropic') {
+          const line = el('label', 'prefs-hint acct-leave', 'Agents leave at ');
+          const sel = el('select');
+          const cur = a.leaveAt || 95;
+          for (const n of [...new Set([95, 90, 85, 80, 70, 60, 50, cur])].sort((x, y) => y - x)) {
+            const o = el('option', '', `${n} %`);
+            o.value = String(n);
+            sel.appendChild(o);
+          }
+          sel.value = String(cur);
+          sel.onchange = () => act(vs.accountsSetLeaveAt(a.id, Number(sel.value)));
+          line.append(sel, document.createTextNode(' of the week'));
+          line.title = 'At this % every agent on this account moves to another Claude account with room as soon as its turn ends, and new agents start there.\nThe rest stays free for claude.ai, which uses the same limit. A turn that is already running finishes first and can go past it.';
+          info.append(line);
+        }
       }
 
       const actions = el('div', 'acct-actions');
